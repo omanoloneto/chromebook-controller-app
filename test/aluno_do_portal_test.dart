@@ -84,11 +84,14 @@ void main() {
         };
 
     test('a entrada na conta fica com o aluno do lote que disse quem é', () async {
-      final dia = await parseNavDay({
-        '-a': await lote(1100),
-        '-b': await lote(1200, aluno: _joao),
-        '-c': await lote(1300),
-      }, crypto);
+      final dia = await parseNavDay(
+        {
+          '-a': await lote(1100),
+          '-b': await lote(1200, aluno: _joao),
+          '-c': await lote(1300),
+        },
+        crypto,
+      );
       expect(dia.unreadable, 0);
       expect(dia.sessions.single.events, hasLength(3));
       expect(dia.sessions.single.aluno?.nome, 'João');
