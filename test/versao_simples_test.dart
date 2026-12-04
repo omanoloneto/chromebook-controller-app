@@ -7,7 +7,9 @@ import 'package:controle_de_aula/src/pairing/prefs_store.dart';
 import 'package:controle_de_aula/src/ui/settings_controller.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_pc_page.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_pcs_page.dart';
+import 'package:controle_de_aula/src/ui/grade_telas.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_shell.dart';
+import 'package:controle_de_aula/src/ui/simples/simple_tela_page.dart';
 import 'package:controle_de_aula/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -102,5 +104,40 @@ void main() {
     expect(find.text('Na tela agora · youtube.com'), findsOneWidget);
     expect(find.text('Calculadora'), findsOneWidget);
     expect(find.text('Só nos computadores com Celita OS.'), findsOneWidget);
+  });
+
+  testWidgets('tela ao vivo liga a captura só deste PC e desliga ao sair', (tester) async {
+    final p = FakePairing()..iniciando = false;
+    addTearDown(p.dispose);
+    p.pc('a', nome: 'Unidade 1', ext: 'celita-1.43.0').thumb =
+        Miniatura(ts: kAgoraTeste, motivo: 'sem_sessao');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        navigatorObservers: [observadorDeRotas],
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => SimpleTelaPage(pairing: p, deviceId: 'a')),
+            ),
+            child: const Text('abrir'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(p.gradeSoPc, 'a');
+    expect(p.gradeAberta, isTrue);
+    expect(find.textContaining('logado'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(p.gradeAberta, isFalse);
   });
 }

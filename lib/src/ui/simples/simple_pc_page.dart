@@ -9,6 +9,7 @@ import '../archive_page.dart';
 import '../componentes.dart';
 import '../device_page.dart';
 import '../theme.dart';
+import 'simple_tela_page.dart';
 
 typedef AvisoDoHistorico = ({String dia, ArchivedSession sessao, ArchivedNavEvent evento});
 
@@ -72,6 +73,7 @@ class _SimplePcPageState extends State<SimplePcPage> {
                     child: ListView(
                       padding: const EdgeInsets.only(bottom: 24),
                       children: [
+                        _botaoDaTela(pc),
                         ..._sites(pc),
                         if (pc.apps.isNotEmpty) ..._programas(pc),
                         ..._secaoAvisos(pc, nome),
@@ -80,6 +82,23 @@ class _SimplePcPageState extends State<SimplePcPage> {
                   ),
           );
         },
+      );
+
+  Widget _botaoDaTela(PcSession pc) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: FilledButton.icon(
+          onPressed: widget.pairing.isOnline(pc)
+              ? () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          SimpleTelaPage(pairing: widget.pairing, deviceId: widget.deviceId),
+                    ),
+                  )
+              : null,
+          icon: const Icon(Icons.screenshot_monitor_outlined),
+          label: const Text('Ver a tela ao vivo'),
+        ),
       );
 
   Widget _cartao(List<Widget> linhas) => Card(
