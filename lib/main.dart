@@ -29,9 +29,13 @@ import 'src/ui/grade_telas.dart';
 import 'src/ui/monitora_shell.dart';
 import 'src/ui/recados_page.dart';
 import 'src/ui/settings_controller.dart';
+import 'src/ui/simples/simple_shell.dart';
 import 'src/ui/theme.dart';
 
-Future<void> main() async {
+Future<void> main() => iniciarApp();
+
+/// [simples]: versão só com a lista de computadores e os ajustes.
+Future<void> iniciarApp({bool simples = false}) async {
   WidgetsFlutterBinding.ensureInitialized();
   await openBackend();
   if (!onComputer) {
@@ -40,13 +44,19 @@ Future<void> main() async {
   }
   // Prefs ANTES do runApp: sem flash de tema errado na abertura.
   final prefs = await PrefsStore.load();
-  runApp(ControleDeAulaApp(prefs: prefs));
+  runApp(ControleDeAulaApp(prefs: prefs, simples: simples));
 }
 
 class ControleDeAulaApp extends StatefulWidget {
-  const ControleDeAulaApp({super.key, required this.prefs, this.autoStart = true});
+  const ControleDeAulaApp({
+    super.key,
+    required this.prefs,
+    this.autoStart = true,
+    this.simples = false,
+  });
 
   final PrefsStore prefs;
+  final bool simples;
 
   /// Em testes, passe false para não iniciar o transporte.
   final bool autoStart;
@@ -57,8 +67,7 @@ class ControleDeAulaApp extends StatefulWidget {
 
 class _ControleDeAulaAppState extends State<ControleDeAulaApp> {
   late final SettingsController _settings = SettingsController(widget.prefs);
-  late final PairingController _pairing =
-      PairingController(deviceName: widget.prefs.teacherName);
+  late final PairingController _pairing = PairingController(deviceName: widget.prefs.teacherName);
   final NotificationService _notificacoes = NotificationService();
   final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
   StreamSubscription<ToqueNotificacao>? _toques;
@@ -207,15 +216,10 @@ class _ControleDeAulaAppState extends State<ControleDeAulaApp> {
       return;
     }
     final (String nome, Route<void> Function() rota) = switch (toque.k) {
-      'chat' || 'mao' => (
-          rotaDaConversa(toque.deviceId),
-          () => rotaChatPage(_pairing, toque.deviceId),
-        ),
+      'chat' ||
+      'mao' => (rotaDaConversa(toque.deviceId), () => rotaChatPage(_pairing, toque.deviceId)),
       'pedido' => (rotaDosRecados, () => rotaRecadosPage(_pairing)),
-      _ => (
-          rotaDoPc(toque.deviceId),
-          () => rotaDevicePage(_pairing, toque.deviceId),
-        ),
+      _ => (rotaDoPc(toque.deviceId), () => rotaDevicePage(_pairing, toque.deviceId)),
     };
     nav.popUntil((r) => r.settings.name == nome || r.isFirst);
     var jaAberta = false;
@@ -277,7 +281,7 @@ class _ControleDeAulaAppState extends State<ControleDeAulaApp> {
     final login = _login;
     if (login != null) return ComputerLoginPage(login: login);
     // Testes de widget montam o app sem portão nem transporte.
-    if (!widget.autoStart) return AppShell(pairing: _pairing, settings: _settings);
+    if (!widget.autoStart) return _shell();
     final monitora = _monitora;
     if (monitora != null) return MonitoraShell(controller: monitora, onSair: _sairDaConta);
     if (_erroAoEntrar != null) {
@@ -293,10 +297,14 @@ class _ControleDeAulaAppState extends State<ControleDeAulaApp> {
       EstadoDoAcesso.entrar => TelaDeEntrar(onEntrar: _entrarComGoogle),
       EstadoDoAcesso.semVinculo => TelaSemVinculo(email: _acesso.email, onOutraConta: _sairDaConta),
       EstadoDoAcesso.verificando => TelaDeEspera(
-          texto: _acesso.semInternet ? 'Sem internet. Tentando de novo…' : null,
-        ),
-      EstadoDoAcesso.liberado when _pairingIniciado => AppShell(pairing: _pairing, settings: _settings),
+        texto: _acesso.semInternet ? 'Sem internet. Tentando de novo…' : null,
+      ),
+      EstadoDoAcesso.liberado when _pairingIniciado => _shell(),
       EstadoDoAcesso.liberado => const TelaDeEspera(),
     };
   }
+
+  Widget _shell() => widget.simples
+      ? SimpleShell(pairing: _pairing, settings: _settings)
+      : AppShell(pairing: _pairing, settings: _settings);
 }
