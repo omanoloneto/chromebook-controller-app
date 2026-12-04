@@ -30,10 +30,13 @@ class SimplePcsPage extends StatelessWidget {
           title: const Text('Computadores'),
           actions: [_MenuDeTodos(pairing: pairing)],
         ),
-        body: ListenableBuilder(listenable: pairing, builder: (context, _) => _body()),
+        body: ListenableBuilder(
+          listenable: pairing,
+          builder: (context, _) => SafeArea(top: false, bottom: false, child: _body(context)),
+        ),
       );
 
-  Widget _body() {
+  Widget _body(BuildContext context) {
     if (pairing.iniciando) return const Center(child: CircularProgressIndicator());
     final erro = pairing.erroDeConexao;
     if (erro != null) {
@@ -48,7 +51,7 @@ class SimplePcsPage extends StatelessWidget {
     }
     final grupos = separarPorEstado(pcs, online: pairing.isOnline, nome: pairing.nomeDe);
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: recuoDaLista(context),
       children: [..._secao('Ativos', grupos.ativos), ..._secao('Inativos', grupos.inativos)],
     );
   }

@@ -63,27 +63,31 @@ class _SimplePcPageState extends State<SimplePcPage> {
           final nome = pc == null ? 'Computador' : widget.pairing.nomeDe(pc);
           return Scaffold(
             appBar: AppBar(title: Text(nome)),
-            body: pc == null
-                ? const EstadoVazio(
-                    icone: Icons.computer_outlined,
-                    titulo: 'Computador não encontrado',
-                  )
-                : RefreshIndicator(
-                    onRefresh: () async {
-                      _carregarAvisos();
-                      await _avisos;
-                    },
-                    child: ListView(
-                      padding: const EdgeInsets.only(bottom: 24),
-                      children: [
-                        _botaoDaTela(pc),
-                        _acoes(pc, nome),
-                        ..._sites(pc),
-                        if (pc.apps.isNotEmpty) ..._programas(pc),
-                        ..._secaoAvisos(pc, nome),
-                      ],
+            body: SafeArea(
+              top: false,
+              bottom: false,
+              child: pc == null
+                  ? const EstadoVazio(
+                      icone: Icons.computer_outlined,
+                      titulo: 'Computador não encontrado',
+                    )
+                  : RefreshIndicator(
+                      onRefresh: () async {
+                        _carregarAvisos();
+                        await _avisos;
+                      },
+                      child: ListView(
+                        padding: recuoDaLista(context),
+                        children: [
+                          _botaoDaTela(pc),
+                          _acoes(pc, nome),
+                          ..._sites(pc),
+                          if (pc.apps.isNotEmpty) ..._programas(pc),
+                          ..._secaoAvisos(pc, nome),
+                        ],
+                      ),
                     ),
-                  ),
+            ),
           );
         },
       );
