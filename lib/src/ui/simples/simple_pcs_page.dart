@@ -5,6 +5,7 @@ import '../../pairing/pairing_controller.dart';
 import '../../util/natural_sort.dart';
 import '../acoes_do_pc.dart';
 import '../componentes.dart';
+import 'simple_pc_page.dart';
 
 ({List<T> ativos, List<T> inativos}) separarPorEstado<T>(
   Iterable<T> pcs, {
@@ -91,6 +92,13 @@ class _PcTile extends StatelessWidget {
         [if (aluno != null) nome, on ? 'Ligado' : 'Desligado'].join(' · '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
+      ),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => SimplePcPage(pairing: pairing, deviceId: pc.deviceId),
+        ),
       ),
     );
   }

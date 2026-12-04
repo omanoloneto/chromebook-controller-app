@@ -69,6 +69,54 @@ Future<String?> excluirFotoDoArquivo(ArchiveStore store, PhotoRef ref) async {
   }
 }
 
+/// Abre a foto mais próxima de [evento]; sem foto, diz a conta e o aluno.
+Future<void> verQuemEstavaNoPc(
+  BuildContext context,
+  ArchiveStore store,
+  String dia,
+  ArchivedSession sessao,
+  ArchivedNavEvent evento,
+  String nome,
+) async {
+  final aluno = sessao.aluno;
+  final quem = [
+    'Conta ${sessao.user}',
+    if (aluno != null) '${aluno.nome} (${aluno.turma})',
+  ].join(' · ');
+  ChosenPhoto? escolhida;
+  String? erro;
+  try {
+    escolhida = await esperarComSpinner(
+      context,
+      'Buscando a foto…',
+      store.photoFor(dia, sessao, evento),
+    );
+  } catch (e) {
+    erro = mensagemDaFoto(e);
+  }
+  if (!context.mounted || !continuaNaFrente(context)) return;
+  if (escolhida == null) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('${erro ?? 'Nenhuma foto deste horário.'}\n$quem')));
+    return;
+  }
+  final ref = escolhida.ref;
+  await abrirImagem(
+    context,
+    bytes: escolhida.photo.jpeg,
+    titulo: 'Quem estava no computador — $nome',
+    legenda: [
+      if (aluno != null) '${aluno.nome} (${aluno.turma})',
+      legendaDaFoto(escolhida.photo, evento.ts),
+    ].join('\n'),
+    nomeArquivo: nomeParaGaleria(nome, escolhida.photo.ts),
+    onExcluir: () => excluirFotoDoArquivo(store, ref),
+    avisoAoExcluir: 'A foto some da nuvem. No computador ela não fica guardada. Não '
+        'dá para desfazer.',
+  );
+}
+
 /// Uma entrada numa conta do PC: o histórico pode abrir só nela.
 typedef EntradaNaConta = ({int login, String user});
 
@@ -143,48 +191,10 @@ class _ArchivePageState extends State<ArchivePage> {
     _carregar();
   }
 
-  void _snack(String texto) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(texto)));
-  }
-
-  Future<void> _verFoto(
-    ArchivedSession sessao,
-    ArchivedNavEvent evento,
-    String nome,
-  ) async {
+  Future<void> _verFoto(ArchivedSession sessao, ArchivedNavEvent evento, String nome) async {
     final store = _store;
     if (store == null) return;
-    final dia = _dia;
-    ChosenPhoto? escolhida;
-    String? erro;
-    try {
-      escolhida = await esperarComSpinner(
-        context,
-        'Buscando a foto…',
-        store.photoFor(dia, sessao, evento),
-      );
-      if (escolhida == null) erro = 'Nenhuma foto deste horário.';
-    } catch (e) {
-      erro = mensagemDaFoto(e);
-    }
-    if (!mounted || !continuaNaFrente(context)) return;
-    if (escolhida == null) {
-      _snack(erro ?? 'Nenhuma foto deste horário.');
-      return;
-    }
-    final ref = escolhida.ref;
-    await abrirImagem(
-      context,
-      bytes: escolhida.photo.jpeg,
-      titulo: 'Quem estava no computador — $nome',
-      legenda: legendaDaFoto(escolhida.photo, evento.ts),
-      nomeArquivo: nomeParaGaleria(nome, escolhida.photo.ts),
-      onExcluir: () => excluirFotoDoArquivo(store, ref),
-      avisoAoExcluir: 'A foto some da nuvem. No computador ela não fica guardada. Não '
-          'dá para desfazer.',
-    );
+    await verQuemEstavaNoPc(context, store, _dia, sessao, evento, nome);
   }
 
   @override
