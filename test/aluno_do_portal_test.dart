@@ -97,6 +97,24 @@ void main() {
       expect(dia.sessions.single.aluno?.nome, 'João');
     });
 
+    test('entrou no portal no último minuto: a entrada inteira é dele', () async {
+      final marca = {
+        'env': await crypto.seal({
+          'v': 1,
+          'type': 'archived_nav',
+          'user': 'aluno',
+          'login': 1000,
+          'events': <Object>[],
+          'aluno': _joao,
+        }),
+        'ts': 2,
+      };
+      final dia = await parseNavDay({'-a': await lote(1100), '-b': await lote(1200), '-z': marca}, crypto);
+      expect(dia.unreadable, 0);
+      expect(dia.sessions.single.events.map((e) => e.ts), [1100, 1200]);
+      expect(dia.sessions.single.aluno?.conta, 'JOAO67');
+    });
+
     test('lote de PC antigo, sem aluno, continua abrindo', () async {
       final dia = await parseNavDay({'-a': await lote(1100)}, crypto);
       expect(dia.sessions.single.aluno, isNull);
