@@ -329,6 +329,7 @@ class PairingController extends ChangeNotifier {
       // pedidos, mão) com destino pela reserva de aula.
       transport.onAck = _aoAck;
       transport.registry.onAplicado = _aoAplicado;
+      transport.registry.onAlunoPortal = _aoAlunoDoPortal;
       transport.destinoDoUp = _destinoDoUp;
       transport.onUp = _aoUp;
       transport.onUpRemovido = _aoUpRemovido;
@@ -1427,6 +1428,92 @@ class PairingController extends ChangeNotifier {
   /// Aluno vinculado a um PC nesta aula (null = sem vínculo).
   String? alunoDe(String deviceId) => _session?.alunoDe(deviceId);
 
+  /// Aluno que entrou no portal naquele PC (null = ninguém, ou PC desligado).
+  AlunoDoPortal? alunoDoPortal(String deviceId) {
+    final s = pcPorId(deviceId);
+    return s != null && isOnline(s) ? s.alunoPortal : null;
+  }
+
+  /// Quem está no PC: o da chamada vale mais que o que entrou no portal.
+  String? quemEstaNoPc(String deviceId) =>
+      (aulaAtiva ? alunoDe(deviceId) : null) ?? alunoDoPortal(deviceId)?.nome;
+
+  final Set<String> _portalEmCurso = {};
+  // Cada entrada no portal liga o aluno ao PC uma vez por aula: se o
+  // professor tirar, o relatório seguinte não põe de volta.
+  final Set<String> _portalJaLigou = {};
+
+  /// Entrou no portal: garante o aluno na turma (cria a turma se faltar) e,
+  /// com a aula daquela turma aberta, liga o aluno ao PC na chamada.
+  Future<void> _aoAlunoDoPortal(String deviceId, AlunoDoPortal a) async {
+    final students = _students;
+    final sync = _schoolSync;
+    // Antes de a lista da escola chegar, gravar aqui apagaria a dos colegas.
+    if (students == null || (sync != null && !sync.viu('turmas'))) return;
+    if (ehPcProfessor(deviceId) || !_portalEmCurso.add(deviceId)) return;
+    try {
+      var indice = students.turmas.indexWhere((t) => mesmoNome(t.nome, a.turma));
+      var mudou = false;
+      if (indice < 0) {
+        await students.adicionarTurma(a.turma);
+        indice = students.turmas.indexWhere((t) => t.nome == a.turma);
+        if (indice < 0) return;
+        if (a.ano != null) await students.definirAno(indice, a.ano);
+        mudou = true;
+      }
+      final turma = students.turmas[indice];
+      var nome = turma.alunos.where((n) => mesmoNome(n, a.nome)).firstOrNull;
+      if (nome == null) {
+        await students.adicionarAluno(indice, a.nome);
+        nome = a.nome;
+        mudou = true;
+      }
+      if (mudou) {
+        _schoolSync?.push('turmas');
+        notifyListeners();
+      }
+      if (aulaAtiva &&
+          turma.nome == turmaDaAula &&
+          alunoDe(deviceId) == null &&
+          pcDoAluno(nome) == null &&
+          _portalJaLigou.add('$deviceId|${a.conta}')) {
+        final erro = await marcarPresenteNoPc(nome, deviceId);
+        if (erro != null) debugPrint('[CdA] aluno do portal em $deviceId: $erro');
+      }
+    } finally {
+      _portalEmCurso.remove(deviceId);
+    }
+  }
+
+  /// O que cada aluno fez nos PCs depois de entrar no portal, pelos 15 dias
+  /// do arquivo das unidades, da entrada mais nova para a mais velha. Vale
+  /// com o app fechado na hora: quem grava é o PC.
+  Future<List<UsoDoAluno>> usosDoAluno(String aluno) async {
+    final dias = recentDays(agoraServidorMs());
+    final porPc = await Future.wait([
+      for (final s in pcs) _usosNoPc(s, aluno, dias),
+    ]);
+    return [for (final usos in porPc) ...usos]..sort((a, b) => b.sessao.login.compareTo(a.sessao.login));
+  }
+
+  Future<List<UsoDoAluno>> _usosNoPc(PcSession s, String aluno, List<String> dias) async {
+    final arquivo = ArchiveStore(deviceId: s.deviceId, crypto: s.crypto);
+    final usos = <UsoDoAluno>[];
+    for (final dia in dias) {
+      try {
+        for (final sessao in (await arquivo.readDay(dia)).sessions) {
+          final nome = sessao.aluno?.nome;
+          if (nome != null && mesmoNome(nome, aluno) && sessao.events.isNotEmpty) {
+            usos.add(UsoDoAluno(deviceId: s.deviceId, pc: nomeDe(s), dia: dia, sessao: sessao));
+          }
+        }
+      } catch (e) {
+        debugPrint('[CdA] arquivo de ${s.deviceId} em $dia: $e');
+      }
+    }
+    return usos;
+  }
+
   /// Alunos da turma da aula que ainda não estão em nenhum PC.
   List<String> get alunosDisponiveis {
     final s = _session;
@@ -1552,6 +1639,7 @@ class PairingController extends ChangeNotifier {
   }
 
   Future<void> iniciarAula(String turma) async {
+    _portalJaLigou.clear();
     await _session?.iniciar(turma);
     final session = _session;
     if (session != null && session.ativa) {

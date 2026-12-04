@@ -599,7 +599,7 @@ class _AulaPageState extends State<AulaPage> {
     final nome = _pairing.nomeDe(s);
     final numero = _pairing.numeroDe(s.deviceId);
     final telao = _pairing.ehPcProfessor(s.deviceId);
-    final aluno = !telao && _pairing.aulaAtiva ? _pairing.alunoDe(s.deviceId) : null;
+    final aluno = telao ? null : _pairing.quemEstaNoPc(s.deviceId);
     final ativa = s.abaAtiva;
     final alerta = on && !telao ? s.alerta : null;
     final liberados = !telao && _pairing.liberacoesDe(s.deviceId).isNotEmpty;

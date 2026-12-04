@@ -6,6 +6,13 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+/// Mesmo nome de turma ou de aluno, sem contar maiúsculas, espaços a mais
+/// nem o sinal do ordinal ("3° ano" e "3º ano" são a mesma turma).
+bool mesmoNome(String a, String b) => _chaveDoNome(a) == _chaveDoNome(b);
+
+String _chaveDoNome(String nome) =>
+    nome.trim().toLowerCase().replaceAll('°', 'º').split(RegExp(r'\s+')).join(' ');
+
 class Turma {
   Turma({required this.nome, List<String>? alunos, this.ano}) : alunos = alunos ?? [];
 

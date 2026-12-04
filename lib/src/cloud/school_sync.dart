@@ -54,6 +54,12 @@ class SchoolSync {
   /// liberações de quem as fez.
   void Function(String k)? onRemoto;
 
+  final Set<String> _vistos = {};
+
+  /// O estado da escola deste store já chegou (mesmo vazio): antes disso,
+  /// um push levaria a cópia local velha por cima da dos colegas.
+  bool viu(String k) => _vistos.contains(k);
+
   Future<File> _file(String k) async {
     final base = _dir ?? await getApplicationSupportDirectory();
     return File('${base.path}/${kStoresCompartilhados[k]!}');
@@ -68,12 +74,14 @@ class SchoolSync {
       _subs.add(
         db.ref('school/stores/$k').onValue.listen((e) {
           final v = e.snapshot.value;
-          if (v is Map) {
-            aplicarRemoto(k, v['rev'], v['env']).catchError((e) {
-              debugPrint('[CdA] sync $k: aplicar falhou: $e');
-              return false;
-            });
+          if (v is! Map) {
+            _vistos.add(k);
+            return;
           }
+          aplicarRemoto(k, v['rev'], v['env']).catchError((e) {
+            debugPrint('[CdA] sync $k: aplicar falhou: $e');
+            return false;
+          }).whenComplete(() => _vistos.add(k));
         }),
       );
     }

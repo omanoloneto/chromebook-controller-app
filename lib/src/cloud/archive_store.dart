@@ -9,6 +9,7 @@
 import 'dart:math';
 
 import '../backend/backend.dart';
+import '../commands/command.dart';
 import '../secure/crypto.dart';
 
 // São Paulo é UTC−3 fixo desde 2019: o dia dos nós não depende do fuso do
@@ -89,6 +90,19 @@ class ArchivedSession {
   final String user;
   final int login;
   final List<ArchivedNavEvent> events = [];
+
+  /// Quem entrou no portal nesta entrada (o último lote que disse vale).
+  AlunoDoPortal? aluno;
+}
+
+/// Uma entrada na conta de um PC em que o aluno entrou no portal.
+class UsoDoAluno {
+  const UsoDoAluno({required this.deviceId, required this.pc, required this.dia, required this.sessao});
+
+  final String deviceId;
+  final String pc;
+  final String dia;
+  final ArchivedSession sessao;
 }
 
 class ArchivedDay {
@@ -137,6 +151,7 @@ Future<ArchivedDay> parseNavDay(Object? raw, SessionCrypto crypto) async {
       final key = '${login.toInt()}|$user';
       final session =
           sessions[key] ??= ArchivedSession(user: user, login: login.toInt());
+      session.aluno = AlunoDoPortal.fromMap(obj['aluno']) ?? session.aluno;
       for (final e in events) {
         final ev = ArchivedNavEvent.fromMap(e);
         // Reenvio de um lote após timeout chega duplicado.

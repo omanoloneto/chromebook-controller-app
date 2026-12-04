@@ -19,6 +19,7 @@ const int kUpMaxEnvelope = 4096; // rules: cada filho de up/ < 4096 caracteres
 const int kMaxChatTexto = 500; // code points
 const int kMaxChatDe = 60;
 const int kMaxChatNome = 60;
+const int kMaxAlunoTurma = 60;
 const int kMaxPedidoSite = 100;
 const int kMaxPedidoUrl = 500;
 const int kMaxPedidoMotivo = 200;
@@ -866,6 +867,43 @@ class AppInfo {
 String _corta(String s, int max) => s.length <= max ? s : s.substring(0, max);
 
 /// Snapshot das abas + log rolante de navegação de um Chromebook.
+final RegExp _contaDoPortalRe = RegExp(r'^[A-Z0-9]{2,25}$');
+
+/// Aluno que entrou no portal naquele PC (só o agente do Celita OS manda;
+/// docs/protocolo.md §3.3). O nome e a turma vêm do vínculo da conta.
+class AlunoDoPortal {
+  const AlunoDoPortal({required this.conta, required this.nome, required this.turma, this.ano});
+
+  final String conta;
+  final String nome;
+  final String turma;
+
+  /// Ano escolar (1..9) lido do nome da turma; null quando não há.
+  final int? ano;
+
+  static AlunoDoPortal? fromMap(Object? m) {
+    if (m is! Map) return null;
+    final conta = m['conta'];
+    final nome = m['nome'];
+    final turma = m['turma'];
+    final ano = m['ano'];
+    if (conta is! String || !_contaDoPortalRe.hasMatch(conta) || nome is! String || turma is! String) {
+      return null;
+    }
+    final n = cortarCodePoints(nome.trim(), kMaxChatNome);
+    final t = cortarCodePoints(turma.trim(), kMaxAlunoTurma);
+    if (n.length < 2 || t.isEmpty) return null;
+    return AlunoDoPortal(conta: conta, nome: n, turma: t, ano: ano is int && ano >= 1 && ano <= 9 ? ano : null);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is AlunoDoPortal && other.conta == conta && other.nome == nome && other.turma == turma && other.ano == ano;
+
+  @override
+  int get hashCode => Object.hash(conta, nome, turma, ano);
+}
+
 class TabReport {
   TabReport({
     required this.tabs,
@@ -874,7 +912,11 @@ class TabReport {
     this.user,
     this.iasLiberadas = false,
     this.aplicado,
+    this.aluno,
   });
+
+  /// Quem entrou no portal na sessão aberta no PC (null = ninguém).
+  final AlunoDoPortal? aluno;
 
   final List<TabInfo> tabs;
   final List<NavEvent> events;
@@ -933,6 +975,7 @@ class TabReport {
       user: user,
       iasLiberadas: m['iasLiberadas'] == true,
       aplicado: Aplicado.fromMap(m['aplicado']),
+      aluno: AlunoDoPortal.fromMap(m['aluno']),
     );
   }
 }

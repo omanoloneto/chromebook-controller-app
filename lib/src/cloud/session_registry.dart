@@ -89,6 +89,9 @@ class PcSession {
   List<AppInfo> apps = [];
   String? usuario;
 
+  /// Aluno que entrou no portal na sessão aberta no PC (null = ninguém).
+  AlunoDoPortal? alunoPortal;
+
   /// IAs liberadas na sessão aberta no PC (até a pessoa sair da conta).
   bool iasLiberadas = false;
   final List<NavEvent> history = [];
@@ -133,6 +136,9 @@ class SessionRegistry {
   /// controller (faixa de entrega, balões do chat).
   void Function(String deviceId, Aplicado aplicado)? onAplicado;
 
+  /// A cada relatório com aluno do portal: quem ouve decide se há o que fazer.
+  void Function(String deviceId, AlunoDoPortal aluno)? onAlunoPortal;
+
   PcSession? byId(String deviceId) => _byId[deviceId];
 
   List<PcSession> get all => _byId.values.toList();
@@ -154,6 +160,7 @@ class SessionRegistry {
       s.tabs = old.tabs;
       s.apps = old.apps;
       s.usuario = old.usuario;
+      s.alunoPortal = old.alunoPortal;
       s.history.addAll(old.history);
       s.lastReportAt = old.lastReportAt;
       s.alerta = old.alerta;
@@ -210,6 +217,8 @@ class SessionRegistry {
     s.tabs = r.tabs;
     s.apps = r.apps;
     s.usuario = r.user;
+    s.alunoPortal = r.aluno;
+    if (r.aluno != null) onAlunoPortal?.call(deviceId, r.aluno!);
     s.iasLiberadas = r.iasLiberadas;
     s.lastReportAt = reportAt ?? DateTime.now();
     final aplicado = r.aplicado;

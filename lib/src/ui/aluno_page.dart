@@ -4,10 +4,12 @@
 
 import 'package:flutter/material.dart';
 
+import '../cloud/archive_store.dart';
 import '../cloud/history_store.dart';
 import '../commands/command.dart';
 import '../pairing/pairing_controller.dart';
 import '../util/abrir_no_celular.dart';
+import 'archive_page.dart';
 import 'componentes.dart';
 import 'device_page.dart' show dominioDe;
 
@@ -30,12 +32,70 @@ class AlunoPage extends StatefulWidget {
 }
 
 class _AlunoPageState extends State<AlunoPage> {
-  late Future<List<AulaMeta>> _aulas = widget.pairing.aulasDoAluno(widget.aluno);
+  late Future<(List<AulaMeta>, List<UsoDoAluno>)> _dados = _carregar();
+
+  /// As aulas (o app grava com a aula aberta) e o que os PCs arquivaram
+  /// sozinhos depois de o aluno entrar no portal.
+  Future<(List<AulaMeta>, List<UsoDoAluno>)> _carregar() async {
+    final aulas = widget.pairing.aulasDoAluno(widget.aluno);
+    final usos = widget.pairing.usosDoAluno(widget.aluno);
+    return (await aulas, await usos);
+  }
 
   void _recarregar() {
     setState(() {
-      _aulas = widget.pairing.aulasDoAluno(widget.aluno);
+      _dados = _carregar();
     });
+  }
+
+  Widget _titulo(String texto) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: Text(
+          texto,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Theme.of(context).colorScheme.primary),
+        ),
+      );
+
+  Widget _linhaDoUso(UsoDoAluno uso) {
+    final n = uso.sessao.events.length;
+    return ListTile(
+      leading: const Icon(Icons.computer),
+      title: Text(_data(DateTime.fromMillisecondsSinceEpoch(uso.sessao.login))),
+      subtitle: Text('${uso.pc} · ${n == 1 ? '1 site' : '$n sites'}'),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ArchivePage(
+            pairing: widget.pairing,
+            deviceId: uso.deviceId,
+            dia: uso.dia,
+            entrada: (login: uso.sessao.login, user: uso.sessao.user),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _linhaDaAula(AulaMeta meta) {
+    final emAndamento = meta.fim == null;
+    return ListTile(
+      leading: Icon(emAndamento ? Icons.play_circle_outline : Icons.history_edu),
+      title: Text(_data(meta.inicio)),
+      subtitle: Text('${meta.turma}${emAndamento ? ' · em andamento' : ''}'),
+      trailing: PopupMenuButton<String>(
+        tooltip: 'Opções da aula',
+        onSelected: (v) {
+          if (v == 'apagar') _apagarAula(meta);
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'apagar', child: Text('Apagar esta aula')),
+        ],
+      ),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AulaHistoricoPage(pairing: widget.pairing, aluno: widget.aluno, meta: meta),
+        ),
+      ),
+    );
   }
 
   Future<void> _apagarAula(AulaMeta meta) async {
@@ -116,14 +176,14 @@ class _AlunoPageState extends State<AlunoPage> {
           ),
         ],
       ),
-      body: FutureBuilder<List<AulaMeta>>(
-        future: _aulas,
+      body: FutureBuilder<(List<AulaMeta>, List<UsoDoAluno>)>(
+        future: _dados,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            debugPrint('[CdA] aulas do aluno: ${snap.error}');
+            debugPrint('[CdA] histórico do aluno: ${snap.error}');
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -131,15 +191,15 @@ class _AlunoPageState extends State<AlunoPage> {
               ),
             );
           }
-          final aulas = snap.data ?? const [];
-          if (aulas.isEmpty) {
+          final (aulas, usos) = snap.data ?? (const <AulaMeta>[], const <UsoDoAluno>[]);
+          if (aulas.isEmpty && usos.isEmpty) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Nenhuma aula registrada para este aluno.\n\n'
-                  'Os registros aparecem quando o aluno é escolhido num PC '
-                  'durante uma aula.',
+                  'Nada registrado para este aluno.\n\n'
+                  'Os registros aparecem quando o aluno entra no portal num '
+                  'computador da escola ou é escolhido num PC durante uma aula.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -147,44 +207,18 @@ class _AlunoPageState extends State<AlunoPage> {
           }
           return RefreshIndicator(
             onRefresh: () async => _recarregar(),
-            child: ListView.separated(
+            child: ListView(
               padding: recuoDaLista(context),
-              itemCount: aulas.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (_, i) {
-                final meta = aulas[i];
-                final emAndamento = meta.fim == null;
-                return ListTile(
-                  leading: Icon(
-                    emAndamento ? Icons.play_circle_outline : Icons.history_edu,
-                  ),
-                  title: Text(_data(meta.inicio)),
-                  subtitle: Text(
-                    '${meta.turma}${emAndamento ? ' · em andamento' : ''}',
-                  ),
-                  trailing: PopupMenuButton<String>(
-                    tooltip: 'Opções da aula',
-                    onSelected: (v) {
-                      if (v == 'apagar') _apagarAula(meta);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: 'apagar',
-                        child: Text('Apagar esta aula'),
-                      ),
-                    ],
-                  ),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => AulaHistoricoPage(
-                        pairing: widget.pairing,
-                        aluno: widget.aluno,
-                        meta: meta,
-                      ),
-                    ),
-                  ),
-                );
-              },
+              children: [
+                if (usos.isNotEmpty) ...[
+                  _titulo('Nos computadores (últimos 15 dias)'),
+                  for (final uso in usos) ...[_linhaDoUso(uso), const Divider(height: 1)],
+                ],
+                if (aulas.isNotEmpty) ...[
+                  _titulo('Aulas'),
+                  for (final meta in aulas) ...[_linhaDaAula(meta), const Divider(height: 1)],
+                ],
+              ],
             ),
           );
         },
