@@ -360,7 +360,10 @@ class _ArchivePageState extends State<ArchivePage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
               child: Text(
-                'Conta ${sessao.user} · entrou às ${_hora(sessao.login)}',
+                [
+                  'Conta ${sessao.user} · entrou às ${_hora(sessao.login)}',
+                  if (sessao.aluno != null) '${sessao.aluno!.nome} (${sessao.aluno!.turma})',
+                ].join(' · '),
                 style: tema.textTheme.labelLarge?.copyWith(
                   color: tema.colorScheme.primary,
                 ),
