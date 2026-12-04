@@ -4,6 +4,8 @@
 
 import 'package:controle_de_aula/src/ui/componentes.dart';
 import 'package:controle_de_aula/src/ui/recados_page.dart';
+import 'package:controle_de_aula/src/ui/simples/simple_pc_page.dart';
+import 'package:controle_de_aula/src/ui/simples/simple_tela_page.dart';
 import 'package:controle_de_aula/src/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,5 +50,26 @@ void main() {
       lista.padding!.resolve(TextDirection.ltr).bottom,
       greaterThanOrEqualTo(_barra),
     );
+  });
+
+  testWidgets('Versão simples: a tela do PC termina acima da barra de navegação',
+      (tester) async {
+    final p = FakePairing()..pc('a', nome: 'Unidade 1');
+    addTearDown(p.dispose);
+    await _abrir(tester, SimplePcPage(pairing: p, deviceId: 'a'));
+    final lista = tester.widget<ListView>(find.byType(ListView));
+    expect(
+      lista.padding!.resolve(TextDirection.ltr).bottom,
+      greaterThanOrEqualTo(_barra),
+    );
+  });
+
+  testWidgets('Versão simples: o botão da tela ao vivo fica acima da barra',
+      (tester) async {
+    final p = FakePairing()..pc('a', nome: 'Unidade 1', ext: 'celita-1.43.0');
+    addTearDown(p.dispose);
+    await _abrir(tester, SimpleTelaPage(pairing: p, deviceId: 'a'));
+    final fundo = tester.getBottomLeft(find.text('Ver nítida')).dy;
+    expect(fundo, lessThanOrEqualTo(2340 / 3 - _barra));
   });
 }

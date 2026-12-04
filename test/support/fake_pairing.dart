@@ -254,15 +254,17 @@ class FakePairing extends PairingController {
 
   // ---- Grade -------------------------------------------------------------
   bool gradeAbertaFake = false;
+  String? gradeSoPc;
 
   @override
   bool get gradeAberta => gradeAbertaFake;
 
   // Como o controller: sem turma, recusa (e não abre).
   @override
-  Future<String?> abrirGrade() async {
+  Future<String?> abrirGrade({String? soPc}) async {
     abrirGradeChamadas++;
-    if (semTurma != null) return semTurma;
+    gradeSoPc = soPc;
+    if (soPc == null && semTurma != null) return semTurma;
     gradeAbertaFake = true;
     abertaEm ??= agora - 60000;
     return null;
