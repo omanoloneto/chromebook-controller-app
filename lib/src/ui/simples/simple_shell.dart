@@ -22,28 +22,28 @@ class _SimpleShellState extends State<SimpleShell> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: IndexedStack(
-      index: _index,
-      children: [
-        SimplePcsPage(pairing: widget.pairing),
-        SimpleSettingsPage(settings: widget.settings),
-      ],
-    ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: _index,
-      onDestinationSelected: (i) => setState(() => _index = i),
-      destinations: const [
-        NavigationDestination(
-          icon: Icon(Icons.computer_outlined),
-          selectedIcon: Icon(Icons.computer),
-          label: 'Computadores',
+        body: IndexedStack(
+          index: _index,
+          children: [
+            SimplePcsPage(pairing: widget.pairing),
+            SimpleSettingsPage(settings: widget.settings),
+          ],
         ),
-        NavigationDestination(
-          icon: Icon(Icons.settings_outlined),
-          selectedIcon: Icon(Icons.settings),
-          label: 'Ajustes',
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (i) => setState(() => _index = i),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.computer_outlined),
+              selectedIcon: Icon(Icons.computer),
+              label: 'Computadores',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
+              label: 'Ajustes',
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 }

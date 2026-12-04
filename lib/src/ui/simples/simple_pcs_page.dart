@@ -22,9 +22,9 @@ class SimplePcsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Computadores')),
-    body: ListenableBuilder(listenable: pairing, builder: (context, _) => _body()),
-  );
+        appBar: AppBar(title: const Text('Computadores')),
+        body: ListenableBuilder(listenable: pairing, builder: (context, _) => _body()),
+      );
 
   Widget _body() {
     if (pairing.iniciando) return const Center(child: CircularProgressIndicator());
@@ -47,20 +47,20 @@ class SimplePcsPage extends StatelessWidget {
   }
 
   List<Widget> _secao(String titulo, List<PcSession> pcs) => [
-    TituloDeSecao('$titulo · ${pcs.length}'),
-    if (pcs.isNotEmpty)
-      Card(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          children: [
-            for (final (i, pc) in pcs.indexed) ...[
-              if (i > 0) const Divider(indent: 74),
-              _PcTile(pairing: pairing, pc: pc),
-            ],
-          ],
-        ),
-      ),
-  ];
+        TituloDeSecao('$titulo · ${pcs.length}'),
+        if (pcs.isNotEmpty)
+          Card(
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                for (final (i, pc) in pcs.indexed) ...[
+                  if (i > 0) const Divider(indent: 74),
+                  _PcTile(pairing: pairing, pc: pc),
+                ],
+              ],
+            ),
+          ),
+      ];
 }
 
 class _PcTile extends StatelessWidget {
