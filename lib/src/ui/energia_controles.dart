@@ -30,14 +30,12 @@ extension TextosDeEnergia on AcaoEnergia {
 
   String get _botao => rotulo;
 
-  String _perguntaPc(String nome) => this == AcaoEnergia.encerrar
-      ? 'Sair da conta em $nome?'
-      : '$rotulo $nome?';
+  String _perguntaPc(String nome) =>
+      this == AcaoEnergia.encerrar ? 'Sair da conta em $nome?' : '$rotulo $nome?';
 
   String _perguntaTurma(int n) => switch (this) {
-        AcaoEnergia.encerrar => n == 1
-            ? 'Sair da conta em 1 computador?'
-            : 'Sair da conta em $n computadores?',
+        AcaoEnergia.encerrar =>
+          n == 1 ? 'Sair da conta em 1 computador?' : 'Sair da conta em $n computadores?',
         _ => n == 1 ? '$rotulo 1 computador?' : '$rotulo $n computadores?',
       };
 
@@ -50,10 +48,8 @@ extension TextosDeEnergia on AcaoEnergia {
       AcaoEnergia.encerrar => varios
           ? 'As contas abertas fecham na hora. $perde'
           : 'A conta aberta fecha na hora. $perde',
-      AcaoEnergia.reiniciar =>
-        '${varios ? 'Reiniciam' : 'Reinicia'} na hora. $perde $espera',
-      AcaoEnergia.desligar =>
-        '${varios ? 'Desligam' : 'Desliga'} na hora. $perde $espera',
+      AcaoEnergia.reiniciar => '${varios ? 'Reiniciam' : 'Reinicia'} na hora. $perde $espera',
+      AcaoEnergia.desligar => '${varios ? 'Desligam' : 'Desliga'} na hora. $perde $espera',
     };
   }
 }
@@ -127,6 +123,25 @@ Future<void> mostrarSheetEnergia(
     ),
   );
   if (acao == null || !context.mounted) return;
+  await confirmarEnergiaNaTurma(context, pairing, acao);
+}
+
+/// Confirma e pede [acao] aos PCs ligados com Celita OS (os da aula, se houver).
+Future<void> confirmarEnergiaNaTurma(
+  BuildContext context,
+  PairingController pairing,
+  AcaoEnergia acao,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  void snack(String texto) => messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(texto)));
+  final sem = pairing.motivoSemEnergia;
+  if (sem != null) {
+    snack(sem);
+    return;
+  }
+  final n = pairing.pcsParaEnergia.length;
   final ok = await _confirmar(
     context,
     titulo: acao._perguntaTurma(n),

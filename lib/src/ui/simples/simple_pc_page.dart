@@ -5,9 +5,12 @@ import '../../cloud/conversa.dart';
 import '../../cloud/session_registry.dart';
 import '../../pairing/pairing_controller.dart';
 import '../../util/versao.dart';
+import '../../commands/command.dart';
+import '../acoes_do_pc.dart';
 import '../archive_page.dart';
 import '../componentes.dart';
 import '../device_page.dart';
+import '../energia_controles.dart';
 import '../theme.dart';
 import 'simple_tela_page.dart';
 
@@ -74,6 +77,7 @@ class _SimplePcPageState extends State<SimplePcPage> {
                       padding: const EdgeInsets.only(bottom: 24),
                       children: [
                         _botaoDaTela(pc),
+                        _acoes(pc, nome),
                         ..._sites(pc),
                         if (pc.apps.isNotEmpty) ..._programas(pc),
                         ..._secaoAvisos(pc, nome),
@@ -100,6 +104,43 @@ class _SimplePcPageState extends State<SimplePcPage> {
           label: const Text('Ver a tela ao vivo'),
         ),
       );
+
+  Widget _acoes(PcSession pc, String nome) {
+    final p = widget.pairing;
+    final id = widget.deviceId;
+    final pode = p.isOnline(pc) && p.professorQueTravou(id) == null;
+    final celita = temCelita(pc.versaoExt);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          BotaoDeAcao(
+            icone: Icons.open_in_browser,
+            rotulo: 'Abrir link',
+            dica: 'Abrir um site neste computador',
+            onPressed:
+                pode ? () => mostrarSheetAbrirSite(context, p, deviceId: id, nomePc: nome) : null,
+          ),
+          BotaoDeAcao(
+            icone: Icons.tab_unselected,
+            rotulo: 'Fechar abas',
+            dica: 'Fechar todas as abas',
+            onPressed: pode ? () => confirmarFecharAbas(context, p, id) : null,
+          ),
+          BotaoDeAcao(
+            icone: Icons.power_settings_new,
+            rotulo: 'Desligar',
+            dica: celita ? 'Desligar este computador' : 'Desligar: só com Celita OS',
+            tom: Tom.perigo,
+            onPressed: pode && celita
+                ? () => confirmarEnergiaNoPc(context, p, id, nome, AcaoEnergia.desligar)
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _cartao(List<Widget> linhas) => Card(
         margin: const EdgeInsets.symmetric(horizontal: 16),

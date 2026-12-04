@@ -140,4 +140,40 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(p.gradeAberta, isFalse);
   });
+
+  testWidgets('desligar um computador e todos de uma vez', (tester) async {
+    // Fora da aula o alvo vem do transporte, que o FakePairing não tem.
+    final p = FakePairing()..iniciando = false;
+    addTearDown(p.dispose);
+    p.pc('a', nome: 'Unidade 1', ext: 'celita-1.43.0');
+    p.pc('b', nome: 'Unidade 2', ext: 'celita-1.43.0');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: SimplePcPage(pairing: p, deviceId: 'a'),
+      ),
+    );
+    await tester.tap(find.text('Desligar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Desligar'));
+    await tester.pumpAndSettle();
+    expect(p.energias.single.alvos, ['a']);
+    expect(p.energias.single.acao, AcaoEnergia.desligar);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: SimplePcsPage(pairing: p),
+      ),
+    );
+    await tester.tap(find.byTooltip('Todos os computadores'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Desligar todos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Desligar 2 computadores?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Desligar'));
+    await tester.pumpAndSettle();
+    expect(p.energias.last.alvos, unorderedEquals(['a', 'b']));
+  });
 }

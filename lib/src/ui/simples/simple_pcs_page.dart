@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../cloud/session_registry.dart';
+import '../../commands/command.dart';
 import '../../pairing/pairing_controller.dart';
 import '../../util/natural_sort.dart';
 import '../acoes_do_pc.dart';
 import '../componentes.dart';
+import '../device_page.dart';
+import '../energia_controles.dart';
 import 'simple_pc_page.dart';
 
 ({List<T> ativos, List<T> inativos}) separarPorEstado<T>(
@@ -23,7 +26,10 @@ class SimplePcsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Computadores')),
+        appBar: AppBar(
+          title: const Text('Computadores'),
+          actions: [_MenuDeTodos(pairing: pairing)],
+        ),
         body: ListenableBuilder(listenable: pairing, builder: (context, _) => _body()),
       );
 
@@ -102,4 +108,70 @@ class _PcTile extends StatelessWidget {
       ),
     );
   }
+}
+
+enum _AcaoEmTodos { abrir, fecharAbas, desligar }
+
+class _MenuDeTodos extends StatelessWidget {
+  const _MenuDeTodos({required this.pairing});
+
+  final PairingController pairing;
+
+  Future<void> _fecharAbas(BuildContext context) async {
+    final n = pairing.pcsAlvoCount;
+    final messenger = ScaffoldMessenger.of(context);
+    if (n == 0) {
+      messenger.showSnackBar(const SnackBar(content: Text('Nenhum computador conectado ainda.')));
+      return;
+    }
+    final ok = await confirmar(
+      context,
+      titulo: 'Fechar todas as abas',
+      mensagem: n == 1
+          ? 'Fechar todas as abas de 1 computador? Fica uma aba vazia.'
+          : 'Fechar todas as abas dos $n computadores? Fica uma aba vazia em cada um.',
+      acao: 'Fechar tudo',
+    );
+    if (!ok) return;
+    pairing.fecharTodasAsAbasEmTodos();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Fechando todas as abas…')));
+  }
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<_AcaoEmTodos>(
+        tooltip: 'Todos os computadores',
+        onSelected: (acao) => switch (acao) {
+          _AcaoEmTodos.abrir => mostrarSheetAbrirSite(context, pairing),
+          _AcaoEmTodos.fecharAbas => _fecharAbas(context),
+          _AcaoEmTodos.desligar => confirmarEnergiaNaTurma(context, pairing, AcaoEnergia.desligar),
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: _AcaoEmTodos.abrir,
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.open_in_browser),
+              title: Text('Abrir link em todos'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _AcaoEmTodos.fecharAbas,
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.tab_unselected),
+              title: Text('Fechar as abas de todos'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _AcaoEmTodos.desligar,
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.power_settings_new),
+              title: Text('Desligar todos'),
+            ),
+          ),
+        ],
+      );
 }
