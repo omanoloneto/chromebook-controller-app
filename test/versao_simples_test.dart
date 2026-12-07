@@ -7,6 +7,7 @@ import 'package:controle_de_aula/src/pairing/prefs_store.dart';
 import 'package:controle_de_aula/src/ui/settings_controller.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_pc_page.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_pcs_page.dart';
+import 'package:controle_de_aula/src/ui/simples/simple_quem_esta_page.dart';
 import 'package:controle_de_aula/src/ui/grade_telas.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_shell.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_tela_page.dart';
@@ -141,7 +142,8 @@ void main() {
     expect(p.gradeAberta, isFalse);
   });
 
-  testWidgets('lista mostra o aluno de cada unidade; a chamada vale mais que o portal', (tester) async {
+  testWidgets('lista mostra o aluno de cada unidade; a chamada vale mais que o portal',
+      (tester) async {
     final p = FakePairing()
       ..iniciando = false
       ..aulaAtivaFake = false;
@@ -180,18 +182,77 @@ void main() {
         const AlunoDoPortal(conta: 'ANA12', nome: 'Ana Lima', turma: '3º ano A', ano: 3);
 
     await tester.pumpWidget(
-      MaterialApp(theme: buildTheme(Brightness.light), home: SimplePcPage(pairing: p, deviceId: 'a')),
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: SimplePcPage(pairing: p, deviceId: 'a'),
+      ),
     );
     final barra = find.byType(AppBar);
     expect(find.descendant(of: barra, matching: find.text('Ana Lima')), findsOneWidget);
     expect(find.descendant(of: barra, matching: find.text('Unidade 1')), findsOneWidget);
 
     await tester.pumpWidget(
-      MaterialApp(theme: buildTheme(Brightness.light), home: SimpleTelaPage(pairing: p, deviceId: 'a')),
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: SimpleTelaPage(pairing: p, deviceId: 'a'),
+      ),
     );
     await tester.pump();
     expect(find.text('Tela — Ana Lima'), findsOneWidget);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Unidade 1')), findsOneWidget);
+    final unidade = find.descendant(of: find.byType(AppBar), matching: find.text('Unidade 1'));
+    expect(unidade, findsOneWidget);
+  });
+
+  testWidgets('"Quem está usando agora": ligados com nome primeiro e o site na tela',
+      (tester) async {
+    final p = FakePairing()
+      ..iniciando = false
+      ..aulaAtivaFake = false;
+    addTearDown(p.dispose);
+    p.pc('a', nome: 'Unidade 1').alunoPortal =
+        const AlunoDoPortal(conta: 'VICENTE', nome: 'Vicente Valim', turma: '3º ano', ano: 3);
+    p.pc('b', nome: 'Unidade 2')
+      ..alunoPortal =
+          const AlunoDoPortal(conta: 'ISIS', nome: 'Isis Martins', turma: '3º ano', ano: 3)
+      ..tabs = [TabInfo(url: 'https://poki.com/br/g/jogo', title: 'Jogo', active: true)];
+    p.pc('c', nome: 'Unidade 3');
+    p.pc('d', nome: 'Unidade 4', online: false).alunoPortal =
+        const AlunoDoPortal(conta: 'A6RJE', nome: 'Gabriel Santos', turma: '3º ano', ano: 3);
+
+    final usos = quemEstaUsando(p);
+    expect(usos.comNome.map((u) => u.aluno), ['Isis Martins', 'Vicente Valim']);
+    expect(usos.semNome.map((u) => u.unidade), ['Unidade 3']);
+
+    await tester.pumpWidget(
+      MaterialApp(theme: buildTheme(Brightness.light), home: SimplePcsPage(pairing: p)),
+    );
+    await tester.tap(find.text('Quem está usando agora'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Com nome · 2'), findsOneWidget);
+    expect(find.text('Unidade 2 · poki.com'), findsOneWidget);
+    expect(find.text('Unidade 1 · Nenhum site na tela'), findsOneWidget);
+    expect(find.text('Sem nome · 1'), findsOneWidget);
+    expect(find.text('Gabriel Santos'), findsNothing);
+
+    await tester.tap(find.text('Isis Martins'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SimplePcPage), findsOneWidget);
+  });
+
+  testWidgets('"Quem está usando agora" sem ninguém identificado explica de onde vem o nome',
+      (tester) async {
+    final p = FakePairing()
+      ..iniciando = false
+      ..aulaAtivaFake = false;
+    addTearDown(p.dispose);
+    p.pc('a', nome: 'Unidade 1');
+
+    await tester.pumpWidget(
+      MaterialApp(theme: buildTheme(Brightness.light), home: SimpleQuemEstaPage(pairing: p)),
+    );
+    expect(find.text('Com nome · 0'), findsOneWidget);
+    expect(find.textContaining('entra na conta dele no portal'), findsOneWidget);
   });
 
   testWidgets('desligar um computador e todos de uma vez', (tester) async {

@@ -9,6 +9,7 @@ import '../componentes.dart';
 import '../device_page.dart';
 import '../energia_controles.dart';
 import 'simple_pc_page.dart';
+import 'simple_quem_esta_page.dart';
 
 ({List<T> ativos, List<T> inativos}) separarPorEstado<T>(
   Iterable<T> pcs, {
@@ -57,7 +58,21 @@ class SimplePcsPage extends StatelessWidget {
     final grupos = separarPorEstado(pcs, online: pairing.isOnline, nome: pairing.nomeDe);
     return ListView(
       padding: recuoDaLista(context),
-      children: [..._secao('Ativos', grupos.ativos), ..._secao('Inativos', grupos.inativos)],
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: FilledButton.tonalIcon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => SimpleQuemEstaPage(pairing: pairing)),
+            ),
+            icon: const Icon(Icons.groups_outlined),
+            label: const Text('Quem está usando agora'),
+          ),
+        ),
+        ..._secao('Ativos', grupos.ativos),
+        ..._secao('Inativos', grupos.inativos),
+      ],
     );
   }
 
