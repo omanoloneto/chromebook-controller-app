@@ -7,7 +7,6 @@ import 'package:controle_de_aula/src/pairing/prefs_store.dart';
 import 'package:controle_de_aula/src/ui/settings_controller.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_pc_page.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_pcs_page.dart';
-import 'package:controle_de_aula/src/ui/simples/simple_quem_esta_page.dart';
 import 'package:controle_de_aula/src/ui/grade_telas.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_shell.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_tela_page.dart';
@@ -158,7 +157,7 @@ void main() {
       MaterialApp(theme: buildTheme(Brightness.light), home: SimplePcsPage(pairing: p)),
     );
     expect(find.text('Ana Lima'), findsOneWidget);
-    expect(find.text('Unidade 1 · Ligado'), findsOneWidget);
+    expect(find.text('Unidade 1 · Nenhum usuário logado'), findsOneWidget);
     expect(find.text('Unidade 2'), findsOneWidget);
     // Desligado: quem entrou no portal já saiu.
     expect(find.text('Caio Souza'), findsNothing);
@@ -203,56 +202,36 @@ void main() {
     expect(unidade, findsOneWidget);
   });
 
-  testWidgets('"Quem está usando agora": ligados com nome primeiro e o site na tela',
-      (tester) async {
+  testWidgets('cada linha diz quem está no PC e o que está na tela', (tester) async {
     final p = FakePairing()
       ..iniciando = false
       ..aulaAtivaFake = false;
     addTearDown(p.dispose);
-    p.pc('a', nome: 'Unidade 1').alunoPortal =
-        const AlunoDoPortal(conta: 'VICENTE', nome: 'Vicente Valim', turma: '3º ano', ano: 3);
-    p.pc('b', nome: 'Unidade 2')
+    p.pc('a', nome: 'Unidade 1')
+      ..usuario = 'aluno'
       ..alunoPortal =
-          const AlunoDoPortal(conta: 'ISIS', nome: 'Isis Martins', turma: '3º ano', ano: 3)
-      ..tabs = [TabInfo(url: 'https://poki.com/br/g/jogo', title: 'Jogo', active: true)];
-    p.pc('c', nome: 'Unidade 3');
-    p.pc('d', nome: 'Unidade 4', online: false).alunoPortal =
-        const AlunoDoPortal(conta: 'A6RJE', nome: 'Gabriel Santos', turma: '3º ano', ano: 3);
-
-    final usos = quemEstaUsando(p);
-    expect(usos.comNome.map((u) => u.aluno), ['Isis Martins', 'Vicente Valim']);
-    expect(usos.semNome.map((u) => u.unidade), ['Unidade 3']);
+          const AlunoDoPortal(conta: 'ISIS', nome: 'Isis Martins', turma: '3° ano', ano: 3)
+      ..tabs = [
+        TabInfo(url: 'https://escola.com/', title: 'Escola', active: false),
+        TabInfo(url: 'https://poki.com/br/g/jogo', title: 'Jogo', active: true),
+      ];
+    p.pc('b', nome: 'Unidade 2')
+      ..usuario = 'aluno'
+      ..tabs = [TabInfo(url: 'https://omanoloneto.pro/class/games', title: '', active: true)];
+    p.pc('c', nome: 'Unidade 3').usuario = 'aluno';
+    p.pc('d', nome: 'Unidade 4');
+    p.pc('e', nome: 'Unidade 5', online: false);
 
     await tester.pumpWidget(
       MaterialApp(theme: buildTheme(Brightness.light), home: SimplePcsPage(pairing: p)),
     );
-    await tester.tap(find.text('Quem está usando agora'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Com nome · 2'), findsOneWidget);
-    expect(find.text('Unidade 2 · poki.com'), findsOneWidget);
-    expect(find.text('Unidade 1 · Nenhum site na tela'), findsOneWidget);
-    expect(find.text('Sem nome · 1'), findsOneWidget);
-    expect(find.text('Gabriel Santos'), findsNothing);
-
-    await tester.tap(find.text('Isis Martins'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SimplePcPage), findsOneWidget);
-  });
-
-  testWidgets('"Quem está usando agora" sem ninguém identificado explica de onde vem o nome',
-      (tester) async {
-    final p = FakePairing()
-      ..iniciando = false
-      ..aulaAtivaFake = false;
-    addTearDown(p.dispose);
-    p.pc('a', nome: 'Unidade 1');
-
-    await tester.pumpWidget(
-      MaterialApp(theme: buildTheme(Brightness.light), home: SimpleQuemEstaPage(pairing: p)),
-    );
-    expect(find.text('Com nome · 0'), findsOneWidget);
-    expect(find.textContaining('entra na conta dele no portal'), findsOneWidget);
+    expect(find.text('Isis Martins'), findsOneWidget);
+    expect(find.text('Unidade 1 · poki.com'), findsOneWidget);
+    expect(find.text('omanoloneto.pro'), findsOneWidget);
+    expect(find.text('Nenhum site na tela'), findsOneWidget);
+    expect(find.text('Nenhum usuário logado'), findsOneWidget);
+    expect(find.text('Desligado'), findsOneWidget);
+    expect(find.text('Quem está usando agora'), findsNothing);
   });
 
   testWidgets('desligar um computador e todos de uma vez', (tester) async {

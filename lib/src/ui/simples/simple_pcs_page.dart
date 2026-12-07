@@ -9,7 +9,6 @@ import '../componentes.dart';
 import '../device_page.dart';
 import '../energia_controles.dart';
 import 'simple_pc_page.dart';
-import 'simple_quem_esta_page.dart';
 
 ({List<T> ativos, List<T> inativos}) separarPorEstado<T>(
   Iterable<T> pcs, {
@@ -24,6 +23,13 @@ import 'simple_quem_esta_page.dart';
 /// automático). O PC do professor nunca tem aluno.
 String? alunoNoPc(PairingController p, String deviceId) =>
     p.ehPcProfessor(deviceId) ? null : p.quemEstaNoPc(deviceId);
+
+/// O que o PC ligado está fazendo: sem conta aberta, o site na tela ou nenhum.
+String atividadeDoPc(PcSession pc) {
+  if (pc.usuario == null) return 'Nenhum usuário logado';
+  final aba = pc.tabs.where((a) => a.active).firstOrNull;
+  return aba == null ? 'Nenhum site na tela' : dominioDe(aba.url);
+}
 
 class SimplePcsPage extends StatelessWidget {
   const SimplePcsPage({super.key, required this.pairing});
@@ -58,21 +64,7 @@ class SimplePcsPage extends StatelessWidget {
     final grupos = separarPorEstado(pcs, online: pairing.isOnline, nome: pairing.nomeDe);
     return ListView(
       padding: recuoDaLista(context),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: FilledButton.tonalIcon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => SimpleQuemEstaPage(pairing: pairing)),
-            ),
-            icon: const Icon(Icons.groups_outlined),
-            label: const Text('Quem está usando agora'),
-          ),
-        ),
-        ..._secao('Ativos', grupos.ativos),
-        ..._secao('Inativos', grupos.inativos),
-      ],
+      children: [..._secao('Ativos', grupos.ativos), ..._secao('Inativos', grupos.inativos)],
     );
   }
 
@@ -118,7 +110,7 @@ class _PcTile extends StatelessWidget {
         style: TextStyle(color: on ? null : t.colorScheme.onSurfaceVariant),
       ),
       subtitle: Text(
-        [if (aluno != null) nome, on ? 'Ligado' : 'Desligado'].join(' · '),
+        [if (aluno != null) nome, on ? atividadeDoPc(pc) : 'Desligado'].join(' · '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
