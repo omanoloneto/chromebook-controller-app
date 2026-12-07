@@ -129,6 +129,13 @@ class _SimplePcPageState extends State<SimplePcPage> {
                 pode ? () => mostrarSheetAbrirSite(context, p, deviceId: id, nomePc: nome) : null,
           ),
           BotaoDeAcao(
+            icone: Icons.photo_camera_outlined,
+            rotulo: 'Ver quem está usando',
+            dica: 'Foto da câmera do computador',
+            onPressed:
+                p.isOnline(pc) ? () => mostrarImagemDoPc(context, p, id, nome, tela: false) : null,
+          ),
+          BotaoDeAcao(
             icone: Icons.tab_unselected,
             rotulo: 'Fechar abas',
             dica: 'Fechar todas as abas',

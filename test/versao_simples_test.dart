@@ -7,6 +7,7 @@ import 'package:controle_de_aula/src/pairing/prefs_store.dart';
 import 'package:controle_de_aula/src/ui/settings_controller.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_pc_page.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_pcs_page.dart';
+import 'package:controle_de_aula/src/ui/componentes.dart';
 import 'package:controle_de_aula/src/ui/grade_telas.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_shell.dart';
 import 'package:controle_de_aula/src/ui/simples/simple_tela_page.dart';
@@ -103,6 +104,9 @@ void main() {
     expect(find.text('Sites abertos · 2'), findsOneWidget);
     expect(find.text('Na tela agora · youtube.com'), findsOneWidget);
     expect(find.text('Calculadora'), findsOneWidget);
+    final atalhos =
+        tester.widgetList<BotaoDeAcao>(find.byType(BotaoDeAcao)).map((b) => b.rotulo).toList();
+    expect(atalhos, ['Abrir link', 'Ver quem está usando', 'Fechar abas', 'Desligar']);
     expect(find.text('Só nos computadores com Celita OS.'), findsOneWidget);
   });
 
