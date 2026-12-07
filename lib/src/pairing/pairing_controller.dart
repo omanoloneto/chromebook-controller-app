@@ -3117,11 +3117,20 @@ class PairingController extends ChangeNotifier {
 
   Miniatura? miniaturaDe(String deviceId) => pcPorId(deviceId)?.thumb;
 
-  /// Abre a grade: assina /thumbs dos PCs da turma e renova state/monitor a
-  /// cada 10 s (ate = agora + 30 s). null = ok.
-  Future<String?> abrirGrade() async {
-    final sem = motivoSemTurma;
-    if (sem != null) return sem;
+  /// Tela ao vivo de um PC só (versão simples): a grade sem turma.
+  String? _gradeSoPc;
+
+  /// Abre a grade: assina /thumbs dos PCs da turma (ou só de [soPc]) e renova
+  /// state/monitor a cada 10 s (ate = agora + 30 s). null = ok.
+  Future<String?> abrirGrade({String? soPc}) async {
+    if (soPc != null) {
+      final outro = professorQueTravou(soPc);
+      if (outro != null) return 'Este computador está na aula de $outro.';
+    } else {
+      final sem = motivoSemTurma;
+      if (sem != null) return sem;
+    }
+    _gradeSoPc = soPc;
     _gradeAbertaEm = agoraServidorMs();
     _gradeTimer?.cancel();
     _gradeTimer = Timer.periodic(kMonitorRenova, (_) => _renovarGrade());
@@ -3131,7 +3140,8 @@ class PairingController extends ChangeNotifier {
   Future<String?> _renovarGrade() async {
     final transport = _transport;
     if (transport == null || _gradeTimer == null) return null;
-    final alvos = _alvoTurma();
+    final so = _gradeSoPc;
+    final alvos = so != null ? [so] : _alvoTurma();
     for (final id in _gradePcs.difference(alvos.toSet()).toList()) {
       await _pararMonitorEm(id); // saiu da turma (ou foi reservado por outro)
     }
@@ -3183,6 +3193,7 @@ class PairingController extends ChangeNotifier {
     _gradeTimer?.cancel();
     _gradeTimer = null;
     _gradeAbertaEm = null;
+    _gradeSoPc = null;
     erroGrade = null;
     await Future.wait([for (final id in _gradePcs.toList()) _pararMonitorEm(id)]);
     if (tinha) notifyListeners();

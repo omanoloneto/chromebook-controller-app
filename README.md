@@ -69,6 +69,11 @@ test/          # crypto/keypair/replay/tab_report/rules (paridade com o JS)
 `flutter pub get` e `flutter run`. Setup do Firebase (console + rules) e uso em
 [`docs/instalacao.md`](docs/instalacao.md).
 
+**Versão simples** (só a lista de computadores ativos/inativos e Ajustes com
+tema e versão): `flutter run -t lib/main_simples.dart` ou
+`flutter build apk -t lib/main_simples.dart`. Usa o mesmo pacote Android, então
+substitui o app completo no aparelho.
+
 ## Roteiro
 
 - [x] Transporte Firebase RTDB (protocolo v4) + Auth anônima
