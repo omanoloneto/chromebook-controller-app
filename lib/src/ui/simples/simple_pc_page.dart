@@ -12,6 +12,7 @@ import '../componentes.dart';
 import '../device_page.dart';
 import '../energia_controles.dart';
 import '../theme.dart';
+import 'simple_pcs_page.dart';
 import 'simple_tela_page.dart';
 
 typedef AvisoDoHistorico = ({String dia, ArchivedSession sessao, ArchivedNavEvent evento});
@@ -61,8 +62,9 @@ class _SimplePcPageState extends State<SimplePcPage> {
         builder: (context, _) {
           final pc = widget.pairing.pcPorId(widget.deviceId);
           final nome = pc == null ? 'Computador' : widget.pairing.nomeDe(pc);
+          final aluno = pc == null ? null : alunoNoPc(widget.pairing, widget.deviceId);
           return Scaffold(
-            appBar: AppBar(title: Text(nome)),
+            appBar: AppBar(title: TituloDoPc(nome: nome, aluno: aluno)),
             body: SafeArea(
               top: false,
               bottom: false,
@@ -249,7 +251,11 @@ class _SimplePcPageState extends State<SimplePcPage> {
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(
-        '$data às ${horaMinuto(e.ts)} · ${dominioDe(e.url)}',
+        [
+          '$data às ${horaMinuto(e.ts)}',
+          if (aviso.sessao.aluno case final aluno?) aluno.nome,
+          dominioDe(e.url),
+        ].join(' · '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
@@ -267,6 +273,35 @@ class _SimplePcPageState extends State<SimplePcPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Título da página de um PC: o aluno em cima e a unidade embaixo; sem aluno,
+/// só a unidade.
+class TituloDoPc extends StatelessWidget {
+  const TituloDoPc({super.key, required this.nome, this.aluno, this.prefixo = ''});
+
+  final String nome;
+  final String? aluno;
+  final String prefixo;
+
+  @override
+  Widget build(BuildContext context) {
+    final aluno = this.aluno;
+    if (aluno == null) return Text('$prefixo$nome', maxLines: 1, overflow: TextOverflow.ellipsis);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('$prefixo$aluno', maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(
+          nome,
+          style: Theme.of(context).textTheme.bodySmall,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }

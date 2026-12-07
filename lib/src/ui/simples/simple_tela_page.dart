@@ -8,6 +8,8 @@ import '../../util/versao.dart';
 import '../componentes.dart';
 import '../device_page.dart';
 import '../grade_telas.dart';
+import 'simple_pc_page.dart';
+import 'simple_pcs_page.dart';
 
 /// Tela do PC ao vivo: a miniatura da grade (a cada 10 s) enquanto esta tela
 /// está na frente; ao sair, o PC para de capturar.
@@ -124,7 +126,13 @@ class _SimpleTelaPageState extends State<SimpleTelaPage> with WidgetsBindingObse
     final erro = _erro ?? _p.erroGrade;
     final t = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text('Tela — $nome')),
+      appBar: AppBar(
+        title: TituloDoPc(
+          nome: nome,
+          aluno: pc == null ? null : alunoNoPc(_p, widget.deviceId),
+          prefixo: 'Tela — ',
+        ),
+      ),
       body: SafeArea(
         child: Column(
           children: [

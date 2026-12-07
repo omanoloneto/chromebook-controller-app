@@ -141,6 +141,59 @@ void main() {
     expect(p.gradeAberta, isFalse);
   });
 
+  testWidgets('lista mostra o aluno de cada unidade; a chamada vale mais que o portal', (tester) async {
+    final p = FakePairing()
+      ..iniciando = false
+      ..aulaAtivaFake = false;
+    addTearDown(p.dispose);
+    p.pc('a', nome: 'Unidade 1').alunoPortal =
+        const AlunoDoPortal(conta: 'ANA12', nome: 'Ana Lima', turma: '3º ano A', ano: 3);
+    p.pc('b', nome: 'Unidade 2');
+    p.pc('c', nome: 'Unidade 3', online: false).alunoPortal =
+        const AlunoDoPortal(conta: 'CAIO1', nome: 'Caio Souza', turma: '3º ano A', ano: 3);
+
+    await tester.pumpWidget(
+      MaterialApp(theme: buildTheme(Brightness.light), home: SimplePcsPage(pairing: p)),
+    );
+    expect(find.text('Ana Lima'), findsOneWidget);
+    expect(find.text('Unidade 1 · Ligado'), findsOneWidget);
+    expect(find.text('Unidade 2'), findsOneWidget);
+    // Desligado: quem entrou no portal já saiu.
+    expect(find.text('Caio Souza'), findsNothing);
+    expect(find.text('Unidade 3'), findsOneWidget);
+
+    p
+      ..aulaAtivaFake = true
+      ..vinculos['a'] = 'Beatriz Rocha'
+      ..avisar();
+    await tester.pump();
+    expect(find.text('Beatriz Rocha'), findsOneWidget);
+    expect(find.text('Ana Lima'), findsNothing);
+  });
+
+  testWidgets('página e tela ao vivo do PC dizem quem está nele', (tester) async {
+    final p = FakePairing()
+      ..iniciando = false
+      ..aulaAtivaFake = false;
+    addTearDown(p.dispose);
+    p.pc('a', nome: 'Unidade 1', ext: 'celita-1.43.0').alunoPortal =
+        const AlunoDoPortal(conta: 'ANA12', nome: 'Ana Lima', turma: '3º ano A', ano: 3);
+
+    await tester.pumpWidget(
+      MaterialApp(theme: buildTheme(Brightness.light), home: SimplePcPage(pairing: p, deviceId: 'a')),
+    );
+    final barra = find.byType(AppBar);
+    expect(find.descendant(of: barra, matching: find.text('Ana Lima')), findsOneWidget);
+    expect(find.descendant(of: barra, matching: find.text('Unidade 1')), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(theme: buildTheme(Brightness.light), home: SimpleTelaPage(pairing: p, deviceId: 'a')),
+    );
+    await tester.pump();
+    expect(find.text('Tela — Ana Lima'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Unidade 1')), findsOneWidget);
+  });
+
   testWidgets('desligar um computador e todos de uma vez', (tester) async {
     // Fora da aula o alvo vem do transporte, que o FakePairing não tem.
     final p = FakePairing()..iniciando = false;

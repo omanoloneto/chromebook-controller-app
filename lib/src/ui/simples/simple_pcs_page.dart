@@ -19,6 +19,11 @@ import 'simple_pc_page.dart';
   return (ativos: ordenar(pcs.where(online)), inativos: ordenar(pcs.where((p) => !online(p))));
 }
 
+/// Quem está no PC: o da chamada, ou o que entrou no portal (vínculo
+/// automático). O PC do professor nunca tem aluno.
+String? alunoNoPc(PairingController p, String deviceId) =>
+    p.ehPcProfessor(deviceId) ? null : p.quemEstaNoPc(deviceId);
+
 class SimplePcsPage extends StatelessWidget {
   const SimplePcsPage({super.key, required this.pairing});
 
@@ -84,7 +89,7 @@ class _PcTile extends StatelessWidget {
     final t = Theme.of(context);
     final on = pairing.isOnline(pc);
     final nome = pairing.nomeDe(pc);
-    final aluno = pairing.ehPcProfessor(pc.deviceId) ? null : pairing.quemEstaNoPc(pc.deviceId);
+    final aluno = alunoNoPc(pairing, pc.deviceId);
     return ListTile(
       contentPadding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       leading: SeloDaUnidade(
