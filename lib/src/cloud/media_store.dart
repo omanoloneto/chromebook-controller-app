@@ -1,7 +1,9 @@
 // Fotos e vídeos da Câmera de um PC do Celita OS: índice cifrado em
-// /midia/{deviceId} e envio sob pedido em partes cifradas (midia-v1) no
-// Storage, com o progresso em /envios/{deviceId}/{mid}. Tudo com a chave de
-// sessão do PC. Ver docs/protocolo.md ("Fotos e vídeos da Câmera").
+// /midia/{deviceId}, cópia na nuvem que o PC sobe sozinho em /nuvem/{deviceId}
+// (baixa com o PC desligado, vence em 30 dias) e envio sob pedido em partes
+// cifradas (midia-v1) no Storage, com o progresso em /envios/{deviceId}/{mid}.
+// Tudo com a chave de sessão do PC. Ver docs/protocolo.md ("Fotos e vídeos da
+// Câmera").
 //
 // O núcleo (parse do índice e do envio, aad das partes, montagem do arquivo)
 // é puro e testável sem Firebase; só MediaStore toca o RTDB/Storage.
@@ -16,6 +18,9 @@ import '../secure/crypto.dart';
 
 /// Parte cifrada: 4 MiB de dados + nonce e tag.
 const int kMidiaParteMax = 4 * 1024 * 1024 + 64;
+
+/// Validade da cópia na nuvem; o bucket apaga as partes na mesma idade.
+const int kNuvemValidadeMs = 30 * 24 * 60 * 60 * 1000;
 
 final RegExp _midRe = RegExp(r'^[A-Za-z0-9_-]{16}$');
 final RegExp _rRe = RegExp(r'^[A-Za-z0-9_-]{22}$');
@@ -33,6 +38,8 @@ class MediaItem {
     this.expira,
     this.duracao,
     this.thumb,
+    this.nuvem,
+    this.noPc = true,
   });
 
   final String mid;
@@ -49,6 +56,27 @@ class MediaItem {
   /// Segundos (só vídeo).
   final double? duracao;
   final Uint8List? thumb;
+
+  /// Cópia que dá para baixar sem o PC ligado.
+  final CopiaNaNuvem? nuvem;
+
+  /// Ainda está no PC (fora disso, só existe a cópia na nuvem).
+  final bool noPc;
+
+  MediaItem comNuvem(CopiaNaNuvem? copia, {bool? noPc}) => MediaItem(
+        mid: mid,
+        video: video,
+        nome: nome,
+        conta: conta,
+        ts: ts,
+        bytes: bytes,
+        guardado: guardado,
+        expira: expira,
+        duracao: duracao,
+        thumb: thumb,
+        nuvem: copia,
+        noPc: noPc ?? this.noPc,
+      );
 
   static MediaItem? fromMap(Object? m) {
     if (m is! Map || m['type'] != 'midia') return null;
@@ -126,6 +154,72 @@ class EnvioMidia {
   String caminho(String mid, int n) => 'midia/$uid/$mid/${r}_$n.bin';
 }
 
+/// Cópia em /nuvem/{deviceId}/{mid}, escrita pelo PC só com todas as partes no
+/// Storage.
+class CopiaNaNuvem {
+  const CopiaNaNuvem({
+    required this.uid,
+    required this.r,
+    required this.partes,
+    required this.bytes,
+    required this.ts,
+  });
+
+  final String uid;
+  final String r;
+  final int partes;
+  final int bytes;
+
+  /// Hora do servidor em que a cópia ficou pronta.
+  final int ts;
+
+  int get expira => ts + kNuvemValidadeMs;
+
+  static CopiaNaNuvem? fromMap(Object? m) {
+    if (m is! Map) return null;
+    final u = m['u'];
+    final r = m['r'];
+    final partes = m['partes'];
+    final bytes = m['bytes'];
+    final ts = m['ts'];
+    if (u is! String || !_uidRe.hasMatch(u) || r is! String || !_rRe.hasMatch(r)) return null;
+    if (partes is! num || bytes is! num || ts is! num || partes < 1) return null;
+    return CopiaNaNuvem(uid: u, r: r, partes: partes.toInt(), bytes: bytes.toInt(), ts: ts.toInt());
+  }
+
+  String caminho(String mid, int n) => 'nuvem/$uid/$mid/${r}_$n.bin';
+}
+
+/// Junta o índice do PC com as cópias na nuvem: item que já saiu do PC
+/// aparece pela cópia; cópia vencida não aparece.
+Future<List<MediaItem>> juntarComNuvem(
+  List<MediaItem> doPc,
+  Object? nuvemRaw,
+  SessionCrypto crypto,
+  int agoraMs,
+) async {
+  final copias = <String, CopiaNaNuvem>{};
+  final soNaNuvem = <String, Object?>{};
+  if (nuvemRaw is Map) {
+    for (final entry in nuvemRaw.entries) {
+      final copia = CopiaNaNuvem.fromMap(entry.value);
+      final mid = entry.key;
+      if (copia == null || mid is! String || copia.expira <= agoraMs) continue;
+      copias[mid] = copia;
+      soNaNuvem[mid] = entry.value;
+    }
+  }
+  final itens = <MediaItem>[];
+  for (final item in doPc) {
+    soNaNuvem.remove(item.mid);
+    itens.add(item.comNuvem(copias[item.mid]));
+  }
+  final extras = await parseIndice(soNaNuvem, crypto);
+  itens.addAll([for (final item in extras) item.comNuvem(copias[item.mid], noPc: false)]);
+  itens.sort((a, b) => b.ts.compareTo(a.ts));
+  return itens;
+}
+
 List<int> aadDaParte(String mid, String r, int n, int total) =>
     ascii.encode('midia-v1|$mid|$r|$n|$total');
 
@@ -162,18 +256,120 @@ class MediaStore {
     required this.crypto,
     RealtimeDb? database,
     BlobStorage? storage,
+    int Function()? agoraMs,
   })  : _db = database ?? Backend.instance.db,
-        _storage = storage ?? Backend.instance.storage;
+        _storage = storage ?? Backend.instance.storage,
+        _agoraMs = agoraMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final String deviceId;
   final SessionCrypto crypto;
   final RealtimeDb _db;
   final BlobStorage _storage;
+  final int Function() _agoraMs;
 
   DbRef _envio(String mid) => _db.ref('envios/$deviceId/$mid');
+  DbRef _copia(String mid) => _db.ref('nuvem/$deviceId/$mid');
 
-  Stream<List<MediaItem>> watch() =>
-      _db.ref('midia/$deviceId').onValue.asyncMap((e) => parseIndice(e.snapshot.value, crypto));
+  /// Índice do PC e cópias na nuvem juntos. Servidor sem as rules da nuvem
+  /// recusa a leitura: a galeria segue só com o índice.
+  Stream<List<MediaItem>> watch() {
+    late final StreamController<List<MediaItem>> saida;
+    StreamSubscription<DbEvent>? doPc;
+    StreamSubscription<DbEvent>? daNuvem;
+    Object? indice;
+    Object? nuvem;
+    var temIndice = false;
+    var temNuvem = false;
+    var geracao = 0;
+
+    Future<void> emitir() async {
+      if (!temIndice || !temNuvem) return;
+      final minha = ++geracao;
+      try {
+        final itens = await juntarComNuvem(await parseIndice(indice, crypto), nuvem, crypto, _agoraMs());
+        if (minha == geracao && !saida.isClosed) saida.add(itens);
+      } catch (e) {
+        if (!saida.isClosed) saida.addError(e);
+      }
+    }
+
+    saida = StreamController<List<MediaItem>>(
+      onListen: () {
+        doPc = _db.ref('midia/$deviceId').onValue.listen(
+          (e) {
+            indice = e.snapshot.value;
+            temIndice = true;
+            emitir();
+          },
+          onError: (Object e) => saida.addError(e),
+        );
+        daNuvem = _db.ref('nuvem/$deviceId').onValue.listen(
+          (e) {
+            nuvem = e.snapshot.value;
+            temNuvem = true;
+            emitir();
+          },
+          onError: (Object _) {
+            nuvem = null;
+            temNuvem = true;
+            emitir();
+          },
+        );
+      },
+      onCancel: () async {
+        await doPc?.cancel();
+        await daNuvem?.cancel();
+      },
+    );
+    return saida.stream;
+  }
+
+  /// Baixa direto das partes da cópia na nuvem, sem o PC. Lança [MidiaException].
+  Future<void> baixarDaNuvem(
+    MediaItem item,
+    File destino, {
+    void Function(double fracao)? onProgress,
+  }) async {
+    final copia = item.nuvem;
+    if (copia == null) throw const MidiaException('download');
+    final saida = await destino.open(mode: FileMode.write);
+    try {
+      for (var n = 0; n < copia.partes; n++) {
+        final Uint8List? blob;
+        try {
+          blob = await _storage.getData(copia.caminho(item.mid, n), kMidiaParteMax);
+        } catch (_) {
+          throw const MidiaException('download');
+        }
+        if (blob == null) throw const MidiaException('download');
+        final List<int> dados;
+        try {
+          dados = await crypto.openPart(blob, aadDaParte(item.mid, copia.r, n, copia.partes));
+        } catch (_) {
+          throw const MidiaException('parte_ilegivel');
+        }
+        await saida.writeFrom(dados);
+        onProgress?.call((n + 1) / copia.partes);
+      }
+    } finally {
+      await saida.close();
+    }
+  }
+
+  /// Apaga a cópia na nuvem: partes primeiro, depois o nó que aponta para elas.
+  Future<void> apagarDaNuvem(MediaItem item) async {
+    final copia = item.nuvem;
+    if (copia == null) return;
+    for (var n = 0; n < copia.partes; n++) {
+      try {
+        await _storage.delete(copia.caminho(item.mid, n));
+      } on FirebaseException catch (e) {
+        // Vencida pelo bucket ou apagada por outro professor.
+        if (e.code != 'object-not-found') rethrow;
+      }
+    }
+    await _copia(item.mid).remove();
+  }
 
   /// Pede o envio (por [pedir], que manda o comando) e monta o arquivo em
   /// [destino] à medida que as partes chegam. Lança [MidiaException].
