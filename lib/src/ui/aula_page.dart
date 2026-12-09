@@ -214,6 +214,11 @@ class _AulaPageState extends State<AulaPage> {
             onPressed: () => abrirGaleriaDoProfessor(context, _pairing),
             icon: const Icon(Icons.photo_library_outlined),
           ),
+          IconButton(
+            tooltip: 'Fotos dos computadores',
+            onPressed: () => abrirFotosDoProfessor(context, _pairing),
+            icon: const Icon(Icons.photo_camera_outlined),
+          ),
           _botaoRecados(),
           _menuMais(),
           const SizedBox(width: 4),

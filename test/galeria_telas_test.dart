@@ -196,4 +196,20 @@ void main() {
     await tester.pump();
     expect(find.text('Nenhum computador ligado'), findsOneWidget);
   });
+
+  testWidgets('a galeria de fotos usa os próprios textos', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: GaleriaDeTelas(
+          textos: kTextosFotos,
+          pcsLigados: () => const [],
+          capturar: (_) async => null,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Fotos dos computadores'), findsOneWidget);
+    expect(find.text(kTextosFotos.vazio), findsOneWidget);
+  });
 }

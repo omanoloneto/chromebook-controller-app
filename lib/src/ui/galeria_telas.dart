@@ -26,6 +26,37 @@ class TelaNaGaleria {
 /// Wi-Fi da escola.
 const int kCapturasJuntas = 4;
 
+/// O que a galeria diz: a mesma tela serve às telas e às fotos da webcam.
+class TextosDaGaleria {
+  const TextosDaGaleria({
+    required this.titulo,
+    required this.uma,
+    required this.varias,
+    required this.vazio,
+  });
+
+  final String titulo;
+
+  /// "tela" / "foto" (feminino: "salva", "salvas").
+  final String uma;
+  final String varias;
+  final String vazio;
+}
+
+const TextosDaGaleria kTextosTelas = TextosDaGaleria(
+  titulo: 'Telas dos computadores',
+  uma: 'tela',
+  varias: 'telas',
+  vazio: 'As telas aparecem aqui quando os computadores estão ligados.',
+);
+
+const TextosDaGaleria kTextosFotos = TextosDaGaleria(
+  titulo: 'Fotos dos computadores',
+  uma: 'foto',
+  varias: 'fotos',
+  vazio: 'As fotos aparecem aqui quando os computadores estão ligados.',
+);
+
 class _Foto {
   Uint8List? jpeg;
   int? ts;
@@ -39,7 +70,10 @@ class GaleriaDeTelas extends StatefulWidget {
     required this.pcsLigados,
     required this.capturar,
     this.agoraMs,
+    this.textos = kTextosTelas,
   });
+
+  final TextosDaGaleria textos;
 
   final List<TelaNaGaleria> Function() pcsLigados;
 
@@ -114,7 +148,7 @@ class _GaleriaDeTelasState extends State<GaleriaDeTelas> {
     if (jpeg == null) return;
     final erro = await salvarImagemNaGaleria(jpeg, _nomeDoArquivo(pc));
     if (!mounted) return;
-    _avisar(erro ?? 'Tela salva $destinoDoSalvar.');
+    _avisar(erro ?? '${_maiuscula(widget.textos.uma)} salva $destinoDoSalvar.');
   }
 
   Future<void> _salvarTodas() async {
@@ -135,7 +169,7 @@ class _GaleriaDeTelasState extends State<GaleriaDeTelas> {
     setState(() => _salvando = false);
     final total = prontas.length;
     _avisar(
-      erro != null && salvas == 0 ? erro : '$salvas de $total ${total == 1 ? 'tela salva' : 'telas salvas'} $destinoDoSalvar.',
+      erro != null && salvas == 0 ? erro : '$salvas de $total ${total == 1 ? '${widget.textos.uma} salva' : '${widget.textos.varias} salvas'} $destinoDoSalvar.',
     );
   }
 
@@ -151,7 +185,7 @@ class _GaleriaDeTelasState extends State<GaleriaDeTelas> {
     final algumaPronta = _pcs.any((pc) => _fotos[pc.id]?.jpeg != null);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Telas dos computadores'),
+        title: Text(widget.textos.titulo),
         actions: [
           IconButton(
             tooltip: 'Baixar todas',
@@ -168,10 +202,10 @@ class _GaleriaDeTelasState extends State<GaleriaDeTelas> {
         ],
       ),
       body: _pcs.isEmpty
-          ? const EstadoVazio(
+          ? EstadoVazio(
               icone: Icons.desktop_access_disabled_outlined,
               titulo: 'Nenhum computador ligado',
-              texto: 'As telas aparecem aqui quando os computadores estão ligados.',
+              texto: widget.textos.vazio,
             )
           : GridView.builder(
               padding: const EdgeInsets.all(12),
@@ -250,6 +284,8 @@ class _GaleriaDeTelasState extends State<GaleriaDeTelas> {
   }
 }
 
+String _maiuscula(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
 /// Galeria do professor: PCs ligados (menos o telão), em ordem de unidade; com
 /// aluno da chamada, o nome e o ano da turma no lugar do número.
 Future<void> abrirGaleriaDoProfessor(BuildContext context, PairingController p) =>
@@ -271,6 +307,35 @@ Future<void> abrirGaleriaDoProfessor(BuildContext context, PairingController p) 
             ];
           },
           capturar: p.tirarFotoTela,
+        ),
+      ),
+    );
+
+/// Fotos da webcam de todos os PCs ligados, o telão junto, cada uma pedida
+/// na hora (nunca contínua); o rótulo é quem está no PC, senão o nome do PC.
+Future<void> abrirFotosDoProfessor(BuildContext context, PairingController p) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GaleriaDeTelas(
+          agoraMs: p.agoraServidorMs,
+          textos: kTextosFotos,
+          pcsLigados: () {
+            final ligados = [
+              for (final s in p.pcs)
+                if (p.isOnline(s)) s,
+            ]..sort((a, b) => (p.numeroDe(a.deviceId) ?? 1 << 30).compareTo(p.numeroDe(b.deviceId) ?? 1 << 30));
+            return [
+              for (final s in ligados)
+                TelaNaGaleria(
+                  id: s.deviceId,
+                  rotulo: p.ehPcProfessor(s.deviceId)
+                      ? 'Telão da sala'
+                      : quemEscreveu(p.quemEstaNoPc(s.deviceId), p.anoDaTurmaDaAula) ??
+                          p.nomeDe(s),
+                ),
+            ];
+          },
+          capturar: p.tirarFotoCamera,
         ),
       ),
     );
