@@ -811,7 +811,7 @@ class PairingController extends ChangeNotifier {
   MediaStore? midiaDe(String deviceId) {
     final s = pcPorId(deviceId);
     if (s == null) return null;
-    return MediaStore(deviceId: deviceId, crypto: s.crypto);
+    return MediaStore(deviceId: deviceId, crypto: s.crypto, agoraMs: agoraServidorMs);
   }
 
   final Map<String, Completer<Ack>> _acksDeMidia = {};

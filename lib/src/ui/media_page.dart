@@ -1,7 +1,8 @@
 // Fotos e vídeos tirados na Câmera de um PC do Celita OS: as da pasta de cada
-// conta e as que o logout dos alunos guardou no PC (15 dias). Tocar baixa e
-// abre em tela cheia (foto com zoom, vídeo no player); salvar vai para a
-// galeria do celular; excluir apaga do PC e da lista na nuvem. Segurar
+// conta, as que o logout dos alunos guardou no PC (15 dias) e as cópias que o
+// PC subiu sozinho para a nuvem (30 dias, baixam com o PC desligado). Tocar
+// baixa e abre em tela cheia (foto com zoom, vídeo no player); salvar vai
+// para a galeria do celular; excluir apaga do PC e da nuvem. Segurar
 // seleciona vários.
 
 import 'dart:io';
@@ -95,12 +96,34 @@ class _MediaPageState extends State<MediaPage> {
     return s != null ? widget.pairing.nomeDe(s) : 'PC';
   }
 
-  Future<void> _baixar(List<MediaItem> itens) async {
-    final store = _store;
-    if (store == null || itens.isEmpty || _baixando) return;
+  bool get _pcLigado {
     final s = widget.pairing.pcPorId(widget.deviceId);
-    if (s == null || !widget.pairing.isOnline(s)) {
-      _snack('O PC está desligado. Ligue-o para baixar.');
+    return s != null && widget.pairing.isOnline(s);
+  }
+
+  /// Da nuvem quando há cópia; senão pede ao PC.
+  Future<void> _baixarUm(MediaStore store, MediaItem item, File destino) {
+    void progresso(double f) {
+      if (mounted) setState(() => _progresso[item.mid] = f);
+    }
+
+    if (item.nuvem != null) return store.baixarDaNuvem(item, destino, onProgress: progresso);
+    return store.baixar(
+      item,
+      destino,
+      pedir: () => widget.pairing.pedirEnvioDeMidia(widget.deviceId, item.mid),
+      onProgress: progresso,
+    );
+  }
+
+  Future<void> _baixar(List<MediaItem> todos) async {
+    final store = _store;
+    if (store == null || todos.isEmpty || _baixando) return;
+    final ligado = _pcLigado;
+    final itens = [for (final i in todos) if (ligado || i.nuvem != null) i];
+    final ficaram = todos.length - itens.length;
+    if (itens.isEmpty) {
+      _snack('O PC está desligado e isto ainda não subiu para a nuvem. Ligue-o para baixar.');
       return;
     }
     setState(() {
@@ -116,14 +139,7 @@ class _MediaPageState extends State<MediaPage> {
       setState(() => _progresso[item.mid] = 0);
       final destino = File('${pasta.path}/${item.nome.replaceAll('/', '-')}');
       try {
-        await store.baixar(
-          item,
-          destino,
-          pedir: () => widget.pairing.pedirEnvioDeMidia(widget.deviceId, item.mid),
-          onProgress: (f) {
-            if (mounted) setState(() => _progresso[item.mid] = f);
-          },
-        );
+        await _baixarUm(store, item, destino);
         erro = await salvarArquivoNaGaleria(destino.path, video: item.video);
         if (erro == null) salvos++;
       } catch (e) {
@@ -138,13 +154,37 @@ class _MediaPageState extends State<MediaPage> {
     }
     if (!mounted) return;
     setState(() => _baixando = false);
+    final faltou = ficaram == 0
+        ? ''
+        : ' ${ficaram == 1 ? '1 arquivo só baixa' : '$ficaram arquivos só baixam'} com o PC ligado.';
     if (salvos > 0) {
       final quantos = salvos == 1 ? '1 arquivo salvo' : '$salvos arquivos salvos';
       final onde = onComputer ? kSavedOnComputerText : 'na galeria (álbum $kAlbum)';
-      _snack(erro == null ? '$quantos $onde.' : '$quantos. $erro');
+      _snack(erro == null ? '$quantos $onde.$faltou' : '$quantos. $erro');
     } else if (erro != null) {
       _snack(erro);
     }
+  }
+
+  /// Apaga do PC (se ainda está lá) e da nuvem. null = tudo certo.
+  Future<String?> _excluir(List<MediaItem> itens) async {
+    final store = _store;
+    if (store == null) return 'Este PC não está mais conectado.';
+    final noPc = [for (final i in itens) if (i.noPc) i.mid];
+    if (noPc.isNotEmpty) {
+      if (!_pcLigado) return 'O PC está desligado. Ligue-o para apagar o que ainda está nele.';
+      final erro = await widget.pairing.apagarMidias(widget.deviceId, noPc);
+      // "Não está mais no PC" não impede apagar a cópia da nuvem.
+      if (erro != null && erro != 'Este arquivo não está mais no PC.') return erro;
+    }
+    try {
+      for (final item in itens) {
+        await store.apagarDaNuvem(item);
+      }
+    } catch (_) {
+      return 'Não deu para apagar da nuvem. Confira a internet $ofThisDeviceText.';
+    }
+    return null;
   }
 
   Future<void> _apagar(List<MediaItem> itens) async {
@@ -153,8 +193,8 @@ class _MediaPageState extends State<MediaPage> {
     final confirmou = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(n == 1 ? 'Apagar do PC?' : 'Apagar $n arquivos do PC?'),
-        content: const Text('Eles somem do computador e não dá para desfazer.'),
+        title: Text(n == 1 ? 'Apagar?' : 'Apagar $n arquivos?'),
+        content: const Text('Eles somem do computador e da nuvem. Não dá para desfazer.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Apagar')),
@@ -165,25 +205,31 @@ class _MediaPageState extends State<MediaPage> {
     final erro = await esperarComSpinner(
       context,
       n == 1 ? 'Apagando…' : 'Apagando $n arquivos…',
-      widget.pairing.apagarMidias(widget.deviceId, [for (final i in itens) i.mid]),
+      _excluir(itens),
     );
     if (!mounted) return;
     setState(_selecionados.clear);
-    _snack(erro ?? (n == 1 ? 'Apagado do PC.' : '$n arquivos apagados do PC.'));
+    _snack(erro ?? (n == 1 ? 'Apagado.' : '$n arquivos apagados.'));
   }
 
   String _legenda(MediaItem item) {
     final quando = DateTime.fromMillisecondsSinceEpoch(item.ts);
-    final expira = item.expira != null ? DateTime.fromMillisecondsSinceEpoch(item.expira!) : null;
+    final expira = item.expira != null && item.noPc ? DateTime.fromMillisecondsSinceEpoch(item.expira!) : null;
+    final nuvem = item.nuvem != null ? DateTime.fromMillisecondsSinceEpoch(item.nuvem!.expira) : null;
     final linha = [
       'Conta ${item.conta}',
       '${_dois(quando.day)}/${_dois(quando.month)} às ${_dois(quando.hour)}:${_dois(quando.minute)}',
       tamanhoLegivel(item.bytes),
       if (item.duracao != null) duracaoLegivel(item.duracao!),
     ].join(' · ');
-    if (expira == null) return linha;
-    return '$linha\nSaiu da pasta do aluno ao sair da conta; fica no PC até '
-        '${_dois(expira.day)}/${_dois(expira.month)}.';
+    return [
+      linha,
+      if (expira != null)
+        'Saiu da pasta do aluno ao sair da conta; fica no PC até '
+            '${_dois(expira.day)}/${_dois(expira.month)}.',
+      if (!item.noPc) 'Não está mais no PC.',
+      if (nuvem != null) 'Na nuvem até ${_dois(nuvem.day)}/${_dois(nuvem.month)}.',
+    ].join('\n');
   }
 
   /// Baixa o arquivo para a pasta temporária e abre em tela cheia; o arquivo
@@ -191,9 +237,8 @@ class _MediaPageState extends State<MediaPage> {
   Future<void> _abrir(MediaItem item) async {
     final store = _store;
     if (store == null || _progresso.containsKey(item.mid)) return;
-    final s = widget.pairing.pcPorId(widget.deviceId);
-    if (s == null || !widget.pairing.isOnline(s)) {
-      _snack('O PC está desligado. Ligue-o para abrir.');
+    if (item.nuvem == null && !_pcLigado) {
+      _snack('O PC está desligado e isto ainda não subiu para a nuvem. Ligue-o para abrir.');
       return;
     }
     final pasta = Directory('${(await getTemporaryDirectory()).path}/midia-aberta');
@@ -202,14 +247,7 @@ class _MediaPageState extends State<MediaPage> {
     if (!mounted) return;
     setState(() => _progresso[item.mid] = 0);
     try {
-      await store.baixar(
-        item,
-        arquivo,
-        pedir: () => widget.pairing.pedirEnvioDeMidia(widget.deviceId, item.mid),
-        onProgress: (f) {
-          if (mounted) setState(() => _progresso[item.mid] = f);
-        },
-      );
+      await _baixarUm(store, item, arquivo);
     } catch (e) {
       await _apagarDoCelular(arquivo);
       _snack(mensagemDeMidia(e));
@@ -219,7 +257,7 @@ class _MediaPageState extends State<MediaPage> {
     }
     try {
       if (!mounted || !continuaNaFrente(context)) return;
-      Future<String?> excluir() => widget.pairing.apagarMidias(widget.deviceId, [item.mid]);
+      Future<String?> excluir() => _excluir([item]);
       if (item.video) {
         await abrirVideo(
           context,
@@ -293,7 +331,7 @@ class _MediaPageState extends State<MediaPage> {
                       icon: const Icon(Icons.download),
                     ),
                     IconButton(
-                      tooltip: 'Apagar do PC',
+                      tooltip: 'Apagar',
                       onPressed: () => _apagar(escolhidos),
                       icon: const Icon(Icons.delete_outline),
                     ),
@@ -339,7 +377,7 @@ class _MediaPageState extends State<MediaPage> {
             child: Container(
               color: Theme.of(context).colorScheme.surfaceContainerHighest,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: const Text('Este PC está desligado. Dá para ver a lista, mas baixar e apagar '
+              child: const Text('Este PC está desligado. O que tem a nuvem baixa agora; o resto, '
                   'só com ele ligado.'),
             ),
           ),
@@ -445,6 +483,15 @@ class _MediaPageState extends State<MediaPage> {
                   child: Tooltip(
                     message: 'Guardado no PC depois que o aluno saiu da conta',
                     child: Icon(Icons.inventory_2_outlined, size: 16, color: cores(context).atencao),
+                  ),
+                ),
+              if (item.nuvem != null)
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: Tooltip(
+                    message: 'Na nuvem: baixa com o PC desligado',
+                    child: Icon(Icons.cloud_done_outlined, size: 16, color: tema.colorScheme.onSurfaceVariant),
                   ),
                 ),
               if (selecionado)
